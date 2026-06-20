@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 智能翻译</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <!-- Header -->
+    <header class="popup-header">
+      <div class="logo">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <rect width="28" height="28" rx="8" fill="url(#logo-grad)"/>
+          <path d="M7 14l4 4 10-10" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <defs>
+            <linearGradient id="logo-grad" x1="0" y1="0" x2="28" y2="28">
+              <stop stop-color="#2563eb"/>
+              <stop offset="1" stop-color="#7c3aed"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div>
+          <h1>AI 智能翻译</h1>
+          <span class="subtitle">多引擎 · 双语对照</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 源语言 -->
+    <section class="form-section">
+      <label class="form-label">源语言</label>
+      <select id="sourceLang" class="form-select">
+        <option value="auto">自动检测</option>
+        <option value="zh-CN">简体中文</option>
+        <option value="zh-TW">繁体中文</option>
+        <option value="en">English</option>
+        <option value="ja">日本語</option>
+        <option value="ko">한국어</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="es">Español</option>
+        <option value="pt">Português</option>
+        <option value="ru">Русский</option>
+        <option value="ar">العربية</option>
+        <option value="hi">हिन्दी</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
+        <option value="it">Italiano</option>
+        <option value="nl">Nederlands</option>
+        <option value="pl">Polski</option>
+        <option value="tr">Türkçe</option>
+        <option value="uk">Українська</option>
+        <option value="sv">Svenska</option>
+        <option value="da">Dansk</option>
+        <option value="fi">Suomi</option>
+        <option value="no">Norsk</option>
+        <option value="cs">Čeština</option>
+        <option value="hu">Magyar</option>
+        <option value="ro">Română</option>
+        <option value="el">Ελληνικά</option>
+        <option value="he">עברית</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="ms">Bahasa Melayu</option>
+        <option value="bn">বাংলা</option>
+        <option value="fa">فارسی</option>
+        <option value="sw">Kiswahili</option>
+        <option value="tl">Filipino</option>
+      </select>
+    </section>
+
+    <!-- 目标语言 -->
+    <section class="form-section">
+      <label class="form-label">目标语言</label>
+      <select id="targetLang" class="form-select">
+        <option value="zh-CN">简体中文</option>
+        <option value="zh-TW">繁体中文</option>
+        <option value="en">English</option>
+        <option value="ja">日本語</option>
+        <option value="ko">한국어</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="es">Español</option>
+        <option value="pt">Português</option>
+        <option value="ru">Русский</option>
+        <option value="ar">العربية</option>
+        <option value="hi">हिन्दी</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
+        <option value="it">Italiano</option>
+        <option value="nl">Nederlands</option>
+        <option value="pl">Polski</option>
+        <option value="tr">Türkçe</option>
+        <option value="uk">Українська</option>
+        <option value="sv">Svenska</option>
+        <option value="da">Dansk</option>
+        <option value="fi">Suomi</option>
+        <option value="no">Norsk</option>
+        <option value="cs">Čeština</option>
+        <option value="hu">Magyar</option>
+        <option value="ro">Română</option>
+        <option value="el">Ελληνικά</option>
+        <option value="he">עברית</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="ms">Bahasa Melayu</option>
+        <option value="bn">বাংলা</option>
+        <option value="fa">فارسی</option>
+        <option value="sw">Kiswahili</option>
+        <option value="tl">Filipino</option>
+      </select>
+    </section>
+
+    <!-- 翻译引擎选择 -->
+    <section class="form-section">
+      <label class="form-label">翻译引擎</label>
+      <div id="engineList" class="engine-list"></div>
+    </section>
+
+    <!-- 模型版本选择 -->
+    <section class="form-section" id="modelSection">
+      <label class="form-label">模型版本</label>
+      <select id="modelSelect" class="form-select"></select>
+    </section>
+
+    <!-- 翻译模式 -->
+    <section class="form-section">
+      <label class="form-label">翻译模式</label>
+      <div class="mode-toggle">
+        <button id="modeBilingual" class="mode-btn" data-mode="bilingual">
+          <span class="mode-icon">📖</span>
+          <span class="mode-text">双语对照</span>
+        </button>
+        <button id="modeImmersion" class="mode-btn active" data-mode="immersion">
+          <span class="mode-icon">📝</span>
+          <span class="mode-text">沉浸式</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 操作按钮 -->
+    <section class="action-section">
+      <button id="translateBtn" class="btn-primary">
+        <span>🌐</span> 开始翻译
+      </button>
+      <button id="restoreBtn" class="btn-secondary">
+        <span>↩️</span> 恢复原始
+      </button>
+    </section>
+
+    <!-- 状态信息 -->
+    <div id="statusBar" class="status-bar">
+      <span class="status-dot"></span>
+      <span class="status-text">待命中</span>
+    </div>
+
+    <!-- API Key 提示 -->
+    <div id="apiKeyWarning" class="warning-banner hidden">
+      ⚠️ 请先在设置页面配置 API Key
+      <button id="goSettingsBtn" class="btn-link">前往设置</button>
+    </div>
+
+    <!-- Footer -->
+    <footer class="popup-footer">
+      <button id="settingsBtn" class="footer-btn">
+        <span>⚙️</span> API 设置
+      </button>
+      <span class="version">v1.0.0</span>
+    </footer>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

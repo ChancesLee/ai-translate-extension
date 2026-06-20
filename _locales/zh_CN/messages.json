@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "AI 智能翻译"
+  },
+  "extDescription": {
+    "message": "一款强大的 AI 双语翻译插件，支持 DeepSeek、OpenAI、Claude、Gemini 等多种 AI 引擎，提供双语对照和沉浸式翻译体验。"
+  },
+  "shortcutTranslate": {
+    "message": "翻译当前页面"
+  },
+  "shortcutBilingual": {
+    "message": "切换双语模式"
+  }
+}

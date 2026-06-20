@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>API 设置 - AI 智能翻译</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="options-container">
+    <!-- Sidebar -->
+    <nav class="sidebar">
+      <div class="sidebar-header">
+        <div class="sidebar-logo">
+          <svg width="32" height="32" viewBox="0 0 28 28" fill="none">
+            <rect width="28" height="28" rx="8" fill="url(#side-grad)"/>
+            <path d="M7 14l4 4 10-10" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="side-grad" x1="0" y1="0" x2="28" y2="28">
+                <stop stop-color="#2563eb"/>
+                <stop offset="1" stop-color="#7c3aed"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <h1>AI 智能翻译</h1>
+      </div>
+      <ul class="nav-menu">
+        <li class="nav-item active" data-section="engines">
+          <span class="nav-icon">🔑</span> API 密钥
+        </li>
+        <li class="nav-item" data-section="preferences">
+          <span class="nav-icon">⚙️</span> 偏好设置
+        </li>
+        <li class="nav-item" data-section="about">
+          <span class="nav-icon">ℹ️</span> 关于
+        </li>
+      </ul>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- API 密钥配置 -->
+      <section id="section-engines" class="content-section active">
+        <h2>API 密钥配置</h2>
+        <p class="section-desc">配置您自己的 AI API Key，即可使用对应引擎进行翻译。您的 Key 仅保存在浏览器本地。</p>
+
+        <div id="engineConfigs" class="engine-configs"></div>
+
+        <div class="info-box">
+          <h4>💡 如何获取 API Key？</h4>
+          <ul>
+            <li><strong>DeepSeek</strong>：访问 <a href="https://platform.deepseek.com/api_keys" target="_blank">platform.deepseek.com</a>，注册后创建 API Key，<strong>¥1/百万tokens</strong></li>
+            <li><strong>OpenAI</strong>：访问 <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a>，创建 API Key，需充值</li>
+            <li><strong>Claude</strong>：访问 <a href="https://console.anthropic.com/keys" target="_blank">console.anthropic.com</a>，获取 API Key</li>
+            <li><strong>Gemini</strong>：访问 <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com</a>，免费创建 API Key</li>
+          </ul>
+          <p class="info-note">🔒 您的 API Key 仅存储在浏览器本地存储中，不会上传到任何第三方服务器。</p>
+        </div>
+      </section>
+
+      <!-- 偏好设置 -->
+      <section id="section-preferences" class="content-section">
+        <h2>偏好设置</h2>
+        <p class="section-desc">自定义翻译行为和显示样式。</p>
+
+        <div class="pref-group">
+          <h3>默认翻译引擎</h3>
+          <select id="defaultEngine" class="pref-select">
+            <option value="deepseek">DeepSeek</option>
+            <option value="openai">OpenAI</option>
+            <option value="claude">Claude</option>
+            <option value="gemini">Gemini</option>
+          </select>
+        </div>
+
+        <div class="pref-group">
+          <h3>默认目标语言</h3>
+          <select id="defaultTargetLang" class="pref-select">
+            <option value="zh-CN">简体中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+          </select>
+        </div>
+
+        <div class="pref-group">
+          <h3>双语显示样式</h3>
+          <div class="radio-group">
+            <label class="radio-item">
+              <input type="radio" name="bilingualStyle" value="below" checked>
+              <span>下方显示</span>
+              <small>翻译文本显示在原文下方</small>
+            </label>
+            <label class="radio-item">
+              <input type="radio" name="bilingualStyle" value="side">
+              <span>侧边显示</span>
+              <small>翻译文本显示在原文旁边</small>
+            </label>
+          </div>
+        </div>
+
+        <div class="pref-group">
+          <h3>翻译颜色</h3>
+          <div class="color-picker-row">
+            <input type="color" id="translationColor" value="#2563eb">
+            <span class="color-label">选择翻译文本的颜色</span>
+          </div>
+        </div>
+
+        <div class="pref-group">
+          <h3>翻译字体大小</h3>
+          <select id="fontSize" class="pref-select">
+            <option value="12px">小 (12px)</option>
+            <option value="14px" selected>中 (14px)</option>
+            <option value="16px">大 (16px)</option>
+            <option value="18px">特大 (18px)</option>
+          </select>
+        </div>
+
+        <button id="savePrefsBtn" class="btn-save">保存设置</button>
+        <span id="prefsSaved" class="saved-indicator">✓ 已保存</span>
+      </section>
+
+      <!-- 关于 -->
+      <section id="section-about" class="content-section">
+        <h2>关于 AI 智能翻译</h2>
+        <div class="about-content">
+          <div class="about-logo">
+            <svg width="64" height="64" viewBox="0 0 28 28" fill="none">
+              <rect width="28" height="28" rx="8" fill="url(#about-grad)"/>
+              <path d="M7 14l4 4 10-10" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <defs>
+                <linearGradient id="about-grad" x1="0" y1="0" x2="28" y2="28">
+                  <stop stop-color="#2563eb"/>
+                  <stop offset="1" stop-color="#7c3aed"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <h3>v1.0.0</h3>
+          <p>一款强大的浏览器 AI 翻译插件，支持多种主流 AI 引擎，提供双语对照和沉浸式翻译体验。</p>
+          <ul class="feature-list">
+            <li>✅ 支持 DeepSeek、OpenAI、Claude、Gemini 等多种引擎</li>
+            <li>✅ 双语对照 / 沉浸式双模式</li>
+            <li>✅ 中英日韩等 30+ 种语言</li>
+            <li>✅ 选中文本即时翻译</li>
+            <li>✅ API Key 本地存储，安全可靠</li>
+            <li>✅ 适配深色模式</li>
+            <li>✅ 快捷键操作 (Alt+T 翻译, Alt+B 切换模式)</li>
+          </ul>
+          <div class="shortcuts-info">
+            <h4>快捷键</h4>
+            <table>
+              <tr><td><kbd>Alt</kbd> + <kbd>T</kbd></td><td>翻译 / 取消翻译当前页面</td></tr>
+              <tr><td><kbd>Alt</kbd> + <kbd>B</kbd></td><td>切换双语 / 沉浸式模式</td></tr>
+              <tr><td><kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd></td><td>翻译页面（页面内快捷键）</td></tr>
+              <tr><td><kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>R</kbd></td><td>恢复原始页面（页面内快捷键）</td></tr>
+            </table>
+          </div>
+          <p class="by-author">By BruceLee</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>
