@@ -6,6 +6,17 @@
 (function () {
   'use strict';
 
+  const CONTENT_SCRIPT_FLAG = '__AI_TRANSLATE_CONTENT_SCRIPT_READY__';
+  const TOOLBAR_SELECTOR = '.ai-translate-toolbar';
+  const PROGRESS_SELECTOR = '.ai-translate-progress';
+
+  if (window[CONTENT_SCRIPT_FLAG]) {
+    removeDuplicateElements(TOOLBAR_SELECTOR);
+    removeDuplicateElements(PROGRESS_SELECTOR);
+    return;
+  }
+  window[CONTENT_SCRIPT_FLAG] = true;
+
   // ============ 配置 ============
   const CONFIG = {
     BATCH_SIZE: 25,           // 每批翻译的文本块数
@@ -58,6 +69,9 @@
     } catch (e) {
       console.warn('AI Translate: 无法加载设置', e);
     }
+
+    // 清理重复注入遗留的旧 UI，避免拖拽时露出多个悬浮窗
+    removeExistingExtensionUi();
 
     // 创建工具栏
     createToolbar();
@@ -518,10 +532,13 @@
 
   // ============ 工具栏创建 ============
   function createToolbar() {
-    if (state.toolbar) return;
+    if (state.toolbar?.isConnected) return;
+
+    document.querySelectorAll(TOOLBAR_SELECTOR).forEach(el => el.remove());
 
     const toolbar = document.createElement('div');
     toolbar.className = 'ai-translate-toolbar';
+    toolbar.id = 'ai-translate-toolbar';
     toolbar.innerHTML = `
       <div class="drag-handle"><svg width="12" height="4" viewBox="0 0 12 4"><circle cx="2" cy="2" r="1.2" fill="currentColor"/><circle cx="6" cy="2" r="1.2" fill="currentColor"/><circle cx="10" cy="2" r="1.2" fill="currentColor"/></svg></div>
       <button id="ai-tl-btn-translate" title="翻译页面">
@@ -634,10 +651,13 @@
 
   // ============ 进度指示器 ============
   function createProgressIndicator() {
-    if (state.progressEl) return;
+    if (state.progressEl?.isConnected) return;
+
+    document.querySelectorAll(PROGRESS_SELECTOR).forEach(el => el.remove());
 
     const el = document.createElement('div');
     el.className = 'ai-translate-progress';
+    el.id = 'ai-translate-progress';
     el.innerHTML = '<div class="spinner"></div><span class="text"></span>';
     document.body.appendChild(el);
     state.progressEl = el;
@@ -674,6 +694,19 @@
   }
 
   // ============ 辅助函数 ============
+  function removeExistingExtensionUi() {
+    document.querySelectorAll(`${TOOLBAR_SELECTOR}, ${PROGRESS_SELECTOR}`).forEach(el => el.remove());
+    state.toolbar = null;
+    state.progressEl = null;
+  }
+
+  function removeDuplicateElements(selector) {
+    const elements = document.querySelectorAll(selector);
+    elements.forEach((el, index) => {
+      if (index > 0) el.remove();
+    });
+  }
+
   function makeDraggable(el) {
     const handle = el.querySelector('.drag-handle');
     if (!handle) return;

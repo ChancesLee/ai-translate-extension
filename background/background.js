@@ -88,6 +88,8 @@ async function handleMessage(message, sender) {
       return await getSettings();
     case 'saveSettings':
       return await saveSettings(message.settings);
+    case 'deleteApiKey':
+      return await deleteApiKey(message.engineId);
     case 'getLanguages':
       return { languages: LANGUAGES };
     case 'getEngineInfo':
@@ -143,6 +145,20 @@ async function saveSettings(newSettings) {
   if (newSettings.modelSelections) {
     merged.modelSelections = { ...current.modelSelections, ...newSettings.modelSelections };
   }
+  await chrome.storage.sync.set({ settings: merged });
+  return { success: true, settings: merged };
+}
+
+async function deleteApiKey(engineId) {
+  if (!engineId) {
+    return { success: false, error: '缺少引擎 ID' };
+  }
+
+  const current = await getSettings();
+  const apiKeys = { ...current.apiKeys };
+  delete apiKeys[engineId];
+
+  const merged = { ...current, apiKeys };
   await chrome.storage.sync.set({ settings: merged });
   return { success: true, settings: merged };
 }

@@ -5,108 +5,132 @@
 /* 翻译工具栏 */
 .ai-translate-toolbar {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  top: 18px;
+  right: 18px;
   z-index: 2147483646;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
-  padding: 8px 4px;
+  width: 46px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  border-radius: 14px;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
+  padding: 6px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  backdrop-filter: blur(12px);
-  animation: ai-translate-slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  gap: 4px;
+  color: #334155;
+  backdrop-filter: saturate(1.1) blur(16px);
+  animation: ai-translate-slideIn 0.22s ease-out;
   user-select: none;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  box-sizing: border-box;
+  isolation: isolate;
+}
+
+.ai-translate-toolbar * {
+  box-sizing: border-box;
 }
 
 .ai-translate-toolbar.minimized {
-  padding: 6px;
-  border-radius: 50%;
+  min-height: 46px;
+  padding: 5px;
+  border-radius: 999px;
 }
 
 .ai-translate-toolbar button {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border: none;
   background: transparent;
-  border-radius: 10px;
+  border-radius: 8px;
   cursor: pointer;
-  font-size: 16px;
+  font-size: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
   color: #475569;
   position: relative;
 }
 
+.ai-translate-toolbar button svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 2.1;
+}
+
 .ai-translate-toolbar button:hover {
   background: #f1f5f9;
-  color: #1e293b;
-  transform: scale(1.05);
+  color: #0f172a;
+  transform: translateY(-1px);
 }
 
 .ai-translate-toolbar button:active {
-  transform: scale(0.95);
   background: #e2e8f0;
+  transform: translateY(0) scale(0.98);
 }
 
 .ai-translate-toolbar button.active {
-  background: #eff6ff;
-  color: #2563eb;
+  background: #e0f2fe;
+  color: #0369a1;
 }
 
 .ai-translate-toolbar button.active::after {
   content: '';
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 5px;
+  right: 5px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #2563eb;
+  background: #10b981;
+  box-shadow: 0 0 0 2px #ffffff;
 }
 
 .ai-translate-toolbar .divider {
-  width: 24px;
+  width: 26px;
   height: 1px;
   background: #e2e8f0;
-  margin: 4px auto;
+  margin: 3px auto;
 }
 
 .ai-translate-toolbar .tooltip {
   position: absolute;
-  right: 48px;
-  background: #1e293b;
+  right: 44px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: #111827;
   color: #fff;
-  padding: 5px 10px;
-  border-radius: 6px;
+  padding: 6px 9px;
+  border-radius: 7px;
   font-size: 12px;
+  line-height: 1;
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity 0.15s ease, right 0.15s ease;
   z-index: 2147483647;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
 }
 
 .ai-translate-toolbar button:hover .tooltip {
   opacity: 1;
+  right: 48px;
 }
 
 .ai-translate-toolbar .drag-handle {
   cursor: grab;
-  padding: 4px 0;
+  width: 34px;
+  height: 20px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #94a3b8;
-  transition: color 0.15s;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .ai-translate-toolbar .drag-handle:hover {
+  background: #f8fafc;
   color: #64748b;
 }
 
@@ -118,21 +142,21 @@
 /* 进度指示器 */
 .ai-translate-progress {
   position: fixed;
-  bottom: 16px;
-  right: 16px;
+  bottom: 18px;
+  right: 18px;
   z-index: 2147483646;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(203, 213, 225, 0.9);
+  border-radius: 10px;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.14);
+  padding: 10px 14px;
   font-size: 13px;
-  color: #475569;
+  color: #334155;
   display: none;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  backdrop-filter: blur(12px);
+  backdrop-filter: saturate(1.1) blur(14px);
 }
 
 .ai-translate-progress.visible {
@@ -140,10 +164,10 @@
 }
 
 .ai-translate-progress .spinner {
-  width: 18px;
-  height: 18px;
-  border: 2px solid #e2e8f0;
-  border-top: 2px solid #2563eb;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #dbeafe;
+  border-top: 2px solid #0f766e;
   border-radius: 50%;
   animation: ai-translate-spin 0.8s linear infinite;
 }
@@ -155,9 +179,9 @@
   padding: 2px 0;
   font-size: inherit;
   line-height: inherit;
-  color: #2563eb;
+  color: #0f766e;
   opacity: 0.85;
-  border-left: 2px solid #93c5fd;
+  border-left: 2px solid #99f6e4;
   padding-left: 6px;
 }
 
@@ -168,7 +192,7 @@
   padding: 0;
   font-size: inherit;
   line-height: inherit;
-  color: #2563eb;
+  color: #0f766e;
   opacity: 0.85;
 }
 
@@ -201,14 +225,14 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 2147483647;
-  background: #1e293b;
+  background: #111827;
   color: #fff;
-  padding: 10px 20px;
-  border-radius: 10px;
+  padding: 9px 16px;
+  border-radius: 8px;
   font-size: 13px;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-  animation: ai-translate-toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.24);
+  animation: ai-translate-toastIn 0.22s ease-out;
   pointer-events: none;
 }
 
@@ -220,10 +244,10 @@
 .ai-translate-inline-popup {
   position: absolute;
   z-index: 2147483647;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid #dbe3ef;
+  border-radius: 10px;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
   padding: 12px 16px;
   max-width: 400px;
   min-width: 200px;
@@ -241,7 +265,7 @@
 }
 
 .ai-translate-inline-popup .translation {
-  color: #2563eb;
+  color: #0f766e;
   line-height: 1.5;
 }
 
@@ -298,9 +322,9 @@
 /* 暗色模式适配 */
 @media (prefers-color-scheme: dark) {
   .ai-translate-toolbar {
-    background: #1e293b;
-    border-color: #334155;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    background: rgba(17, 24, 39, 0.94);
+    border-color: rgba(71, 85, 105, 0.9);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38);
   }
 
   .ai-translate-toolbar button {
@@ -308,21 +332,29 @@
   }
 
   .ai-translate-toolbar button:hover {
-    background: #334155;
-    color: #e2e8f0;
+    background: #1f2937;
+    color: #f8fafc;
   }
 
   .ai-translate-toolbar button:active {
-    background: #475569;
+    background: #374151;
   }
 
   .ai-translate-toolbar button.active {
-    background: #1e3a5f;
-    color: #60a5fa;
+    background: #083344;
+    color: #67e8f9;
+  }
+
+  .ai-translate-toolbar button.active::after {
+    box-shadow: 0 0 0 2px #111827;
   }
 
   .ai-translate-toolbar .divider {
     background: #334155;
+  }
+
+  .ai-translate-toolbar .drag-handle:hover {
+    background: #1f2937;
   }
 
   .ai-translate-bilingual-below,
@@ -331,8 +363,8 @@
   }
 
   .ai-translate-inline-popup {
-    background: #1e293b;
-    border-color: #334155;
+    background: #111827;
+    border-color: #374151;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
   }
 
@@ -342,6 +374,12 @@
   }
 
   .ai-translate-inline-popup .translation {
-    color: #60a5fa;
+    color: #5eead4;
+  }
+
+  .ai-translate-progress {
+    background: rgba(17, 24, 39, 0.96);
+    border-color: #374151;
+    color: #e5e7eb;
   }
 }

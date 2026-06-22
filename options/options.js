@@ -49,7 +49,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       const apiKey = settings.apiKeys?.[engine.id] || '';
       const selectedModel = settings.modelSelections?.[engine.id] || engine.defaultModel;
       const hasKey = !!apiKey;
-      const currentSettings = settings;
 
       return `
         <div class="engine-card" data-engine="${engine.id}">
@@ -59,7 +58,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <h3>${engine.name}</h3>
               <span class="model-info">${engine.models.length} 个模型可用 · ${engine.pricing || ''}</span>
             </div>
-            <div style="margin-left: auto;">
+            <div class="engine-card-status">
               <span class="status-dot-card ${hasKey ? 'active' : ''}"
                     id="status-${engine.id}"
                     title="${hasKey ? '已配置' : '未配置'}"></span>
@@ -85,10 +84,19 @@ document.addEventListener('DOMContentLoaded', async () => {
               </select>
             </label>
             <div class="engine-card-actions">
+              <button id="save-key-${engine.id}" class="btn-save-key">
+                保存 Key
+              </button>
+              <button id="delete-key-${engine.id}" class="btn-delete-key" ${!hasKey ? 'disabled' : ''}>
+                删除 Key
+              </button>
               <button id="test-${engine.id}" class="btn-test" ${!hasKey ? 'disabled' : ''}>
                 测试连接
               </button>
             </div>
+          </div>
+          <div id="key-status-${engine.id}" class="key-status ${hasKey ? 'saved' : ''}">
+            ${hasKey ? 'API Key 已持久保存' : '尚未保存 API Key'}
           </div>
           <div id="test-status-${engine.id}" class="test-status"></div>
         </div>
@@ -100,19 +108,24 @@ document.addEventListener('DOMContentLoaded', async () => {
       const apiKeyInput = document.getElementById(`apikey-${engine.id}`);
       const modelSelect = document.getElementById(`model-${engine.id}`);
       const testBtn = document.getElementById(`test-${engine.id}`);
+      const saveKeyBtn = document.getElementById(`save-key-${engine.id}`);
+      const deleteKeyBtn = document.getElementById(`delete-key-${engine.id}`);
 
       // API Key 变化时自动保存
-      apiKeyInput.addEventListener('blur', async () => {
-        const newKey = apiKeyInput.value.trim();
-        await chrome.runtime.sendMessage({
-          type: 'saveSettings',
-          settings: {
-            apiKeys: { [engine.id]: newKey },
-            modelSelections: { [engine.id]: modelSelect.value }
-          }
-        });
-        updateEngineStatus(engine.id, !!newKey);
-        testBtn.disabled = !newKey;
+      apiKeyInput.addEventListener('blur', async (event) => {
+        if (event.relatedTarget === deleteKeyBtn) {
+          return;
+        }
+        if (apiKeyInput.value.trim()) {
+          await persistApiKey(engine.id);
+        }
+      });
+
+      apiKeyInput.addEventListener('keydown', async (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          await persistApiKey(engine.id);
+        }
       });
 
       // 模型选择变化时保存
@@ -125,16 +138,98 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
       });
 
+      // 保存 API Key
+      saveKeyBtn.addEventListener('click', () => persistApiKey(engine.id));
+
+      // 删除 API Key
+      deleteKeyBtn.addEventListener('click', () => deleteApiKey(engine.id));
+
       // 测试连接
       testBtn.addEventListener('click', () => testConnection(engine.id));
     });
+  }
+
+  async function persistApiKey(engineId) {
+    const apiKeyInput = document.getElementById(`apikey-${engineId}`);
+    const modelSelect = document.getElementById(`model-${engineId}`);
+    const testBtn = document.getElementById(`test-${engineId}`);
+    const deleteKeyBtn = document.getElementById(`delete-key-${engineId}`);
+    const newKey = apiKeyInput.value.trim();
+
+    if (!newKey) {
+      setKeyStatus(engineId, '请输入 API Key 后再保存', 'error');
+      return;
+    }
+
+    const response = await chrome.runtime.sendMessage({
+      type: 'saveSettings',
+      settings: {
+        apiKeys: { [engineId]: newKey },
+        modelSelections: { [engineId]: modelSelect.value }
+      }
+    });
+
+    if (response?.error) {
+      setKeyStatus(engineId, `保存失败: ${response.error}`, 'error');
+      return;
+    }
+
+    settings = response.settings || settings;
+    clearTestStatus(engineId);
+    updateEngineStatus(engineId, true);
+    testBtn.disabled = false;
+    deleteKeyBtn.disabled = false;
+    setKeyStatus(engineId, 'API Key 已持久保存', 'saved');
+  }
+
+  async function deleteApiKey(engineId) {
+    const engine = engines.find(item => item.id === engineId);
+    const confirmed = confirm(`确定删除 ${engine?.name || engineId} 的 API Key 吗？`);
+    if (!confirmed) return;
+
+    const response = await chrome.runtime.sendMessage({
+      type: 'deleteApiKey',
+      engineId
+    });
+
+    if (response?.error) {
+      setKeyStatus(engineId, `删除失败: ${response.error}`, 'error');
+      return;
+    }
+
+    const apiKeyInput = document.getElementById(`apikey-${engineId}`);
+    const testBtn = document.getElementById(`test-${engineId}`);
+    const deleteKeyBtn = document.getElementById(`delete-key-${engineId}`);
+
+    settings = response.settings || settings;
+    apiKeyInput.value = '';
+    clearTestStatus(engineId);
+    testBtn.disabled = true;
+    deleteKeyBtn.disabled = true;
+    updateEngineStatus(engineId, false);
+    setKeyStatus(engineId, 'API Key 已删除', 'deleted');
   }
 
   function updateEngineStatus(engineId, hasKey) {
     const dot = document.getElementById(`status-${engineId}`);
     if (dot) {
       dot.classList.toggle('active', hasKey);
+      dot.title = hasKey ? '已配置' : '未配置';
     }
+  }
+
+  function setKeyStatus(engineId, message, stateName = '') {
+    const statusEl = document.getElementById(`key-status-${engineId}`);
+    if (!statusEl) return;
+    statusEl.textContent = message;
+    statusEl.className = `key-status ${stateName}`.trim();
+  }
+
+  function clearTestStatus(engineId) {
+    const statusEl = document.getElementById(`test-status-${engineId}`);
+    if (!statusEl) return;
+    statusEl.textContent = '';
+    statusEl.className = 'test-status';
   }
 
   // ============ 测试连接 ============
