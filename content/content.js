@@ -25,6 +25,9 @@
     DEBOUNCE_DELAY: 50,       // DOM 变化防抖延迟
     SCROLL_DEBOUNCE_DELAY: 250, // 滚动后延迟翻译(ms)
     SELECTION_DEBOUNCE_DELAY: 80, // 划词选区稳定延迟(ms)
+    AUTO_TRANSLATE_DELAY: 650, // 自动翻译延迟(ms)
+    AUTO_DETECT_SAMPLE_LIMIT: 4000, // 自动语言检测采样长度
+    AUTO_DETECT_MIN_TEXT_LENGTH: 80, // 自动语言检测最小文本长度
     VIEWPORT_MARGIN: 160,     // 视口外预加载范围(px)
     MIN_TEXT_LENGTH: 2,       // 最小翻译文本长度
     MIN_SELECTION_LENGTH: 2,   // 划词翻译最小长度
@@ -69,6 +72,8 @@
     viewportScrollTimer: null,
     viewportListenersActive: false,
     translationRunId: 0,
+    autoTranslateTimer: null,
+    autoTranslationStarted: false,
     selectionTimer: null,
     selectionRequestId: 0,
     isPointerSelecting: false,
@@ -107,6 +112,12 @@
 
     // 检测当前页面是否已经翻译过
     checkExistingTranslations();
+
+    // 页面语言不是中文或本地语言时自动翻译当前可见窗口
+    scheduleAutoTranslate();
+    if (document.readyState !== 'complete') {
+      window.addEventListener('load', scheduleAutoTranslate, { once: true });
+    }
   }
 
   // ============ 消息处理 ============
@@ -329,6 +340,8 @@
     state._abortTranslation = true;
     state.isTranslating = false;
     state.enabled = false;
+    state.autoTranslationStarted = true;
+    clearTimeout(state.autoTranslateTimer);
     disableViewportTranslation();
     hideProgress();
     updateToolbarState();
@@ -340,6 +353,113 @@
 
   function isTranslationStopped(runId) {
     return state._abortTranslation || runId !== state.translationRunId;
+  }
+
+  function scheduleAutoTranslate() {
+    if (state.autoTranslationStarted || state.isTranslating || state.translatedCount > 0) return;
+
+    clearTimeout(state.autoTranslateTimer);
+    state.autoTranslateTimer = setTimeout(() => {
+      if (state.autoTranslationStarted || state.isTranslating || state.translatedCount > 0) return;
+      if (!shouldAutoTranslatePage()) return;
+
+      state.autoTranslationStarted = true;
+      showToast('检测到外文页面，正在自动翻译');
+      startTranslation({ silent: true });
+    }, CONFIG.AUTO_TRANSLATE_DELAY);
+  }
+
+  function shouldAutoTranslatePage() {
+    if (state.enabled === false) return false;
+    if (!hasApiKeyForCurrentEngine()) return false;
+
+    const sample = getPageTextSample();
+    if (sample.length < CONFIG.AUTO_DETECT_MIN_TEXT_LENGTH) return false;
+
+    const localLang = normalizeLanguageCode(navigator.language || navigator.userLanguage || '');
+    const declaredLang = getDeclaredPageLanguage();
+    const detectedLang = declaredLang || detectLanguageFromText(sample);
+
+    if (!detectedLang) {
+      return localLang === 'zh' ? hasMostlyNonChineseText(sample) : false;
+    }
+
+    return !isPreferredReadableLanguage(detectedLang, localLang);
+  }
+
+  function hasApiKeyForCurrentEngine() {
+    return Boolean(state.apiKeys?.[state.engine]);
+  }
+
+  function getPageTextSample() {
+    const nodes = collectTextNodes(document.body, { visibleOnly: true });
+    let sample = '';
+
+    for (const item of nodes) {
+      sample += item.text + ' ';
+      if (sample.length >= CONFIG.AUTO_DETECT_SAMPLE_LIMIT) break;
+    }
+
+    return sample.trim();
+  }
+
+  function getDeclaredPageLanguage() {
+    const lang = normalizeLanguageCode(document.documentElement.lang || '');
+    if (lang) return lang;
+
+    const meta = document.querySelector('meta[http-equiv="content-language"], meta[name="language"]');
+    return normalizeLanguageCode(meta?.content || '');
+  }
+
+  function normalizeLanguageCode(lang) {
+    return (lang || '')
+      .toLowerCase()
+      .replace('_', '-')
+      .split('-')[0];
+  }
+
+  function isPreferredReadableLanguage(lang, localLang) {
+    return lang === 'zh' || Boolean(localLang && lang === localLang);
+  }
+
+  function detectLanguageFromText(text) {
+    const compact = text.replace(/\s+/g, '');
+    if (!compact) return '';
+
+    if (countMatches(compact, /[\u4e00-\u9fff]/g) / compact.length >= 0.18) return 'zh';
+    if (countMatches(compact, /[\u3040-\u30ff]/g) / compact.length >= 0.08) return 'ja';
+    if (countMatches(compact, /[\uac00-\ud7af]/g) / compact.length >= 0.08) return 'ko';
+    if (countMatches(compact, /[\u0400-\u04ff]/g) / compact.length >= 0.2) return 'ru';
+    if (countMatches(compact, /[\u0600-\u06ff]/g) / compact.length >= 0.12) return 'ar';
+    if (countMatches(compact, /[\u0e00-\u0e7f]/g) / compact.length >= 0.12) return 'th';
+    if (countMatches(compact, /[\u0590-\u05ff]/g) / compact.length >= 0.12) return 'he';
+
+    if (looksLikeEnglish(text)) return 'en';
+    return '';
+  }
+
+  function hasMostlyNonChineseText(text) {
+    const compact = text.replace(/\s+/g, '');
+    if (!compact) return false;
+
+    const chineseCount = countMatches(compact, /[\u4e00-\u9fff]/g);
+    return chineseCount / compact.length < 0.08;
+  }
+
+  function looksLikeEnglish(text) {
+    const words = text.toLowerCase().match(/[a-z]+/g) || [];
+    if (words.length < 12) return false;
+
+    const commonWords = new Set([
+      'the', 'and', 'you', 'that', 'with', 'this', 'for', 'are',
+      'from', 'have', 'not', 'your', 'all', 'can', 'more', 'will'
+    ]);
+    const matches = words.filter(word => commonWords.has(word)).length;
+    return matches / words.length >= 0.08;
+  }
+
+  function countMatches(text, pattern) {
+    return text.match(pattern)?.length || 0;
   }
 
   // ============ 文本节点收集 ============
@@ -748,7 +868,13 @@
       startTranslation();
     });
 
-    toolbar.querySelector('#ai-tl-btn-stop').addEventListener('click', () => {
+    toolbar.querySelector('#ai-tl-btn-stop').addEventListener('click', (e) => {
+      if (toolbar.dataset.dragMoved === 'true') {
+        toolbar.dataset.dragMoved = 'false';
+        e.preventDefault();
+        return;
+      }
+
       if (!state.isTranslating) return;
       stopTranslation();
     });
@@ -782,28 +908,32 @@
         return;
       }
 
-      toolbar.classList.toggle('minimized');
-      const buttons = toolbar.querySelectorAll('button:not(#ai-tl-btn-minimize)');
-      const dragHandle = toolbar.querySelector('.drag-handle');
-      const dividers = toolbar.querySelectorAll('.divider');
-      const chevronSvg = toolbar.querySelector('#ai-tl-btn-minimize svg');
-
-      if (toolbar.classList.contains('minimized')) {
-        buttons.forEach(b => b.style.display = 'none');
-        if (dragHandle) dragHandle.style.display = 'none';
-        dividers.forEach(d => d.style.display = 'none');
-        if (chevronSvg) chevronSvg.innerHTML = '<polyline points="9 6 15 12 9 18"/>';
-      } else {
-        buttons.forEach(b => b.style.display = '');
-        if (dragHandle) dragHandle.style.display = '';
-        dividers.forEach(d => d.style.display = '');
-        if (chevronSvg) chevronSvg.innerHTML = '<polyline points="6 9 12 15 18 9"/>';
-      }
+      setToolbarMinimized(toolbar, !toolbar.classList.contains('minimized'));
       updateToolbarState();
     });
 
+    setToolbarMinimized(toolbar, true);
+    updateToolbarState();
+
     // 拖拽
     makeDraggable(toolbar);
+  }
+
+  function setToolbarMinimized(toolbar, minimized) {
+    toolbar.classList.toggle('minimized', minimized);
+    const buttons = toolbar.querySelectorAll('button:not(#ai-tl-btn-minimize):not(#ai-tl-btn-stop)');
+    const dragHandle = toolbar.querySelector('.drag-handle');
+    const dividers = toolbar.querySelectorAll('.divider');
+
+    if (minimized) {
+      buttons.forEach(b => b.style.display = 'none');
+      if (dragHandle) dragHandle.style.display = 'none';
+      dividers.forEach(d => d.style.display = 'none');
+    } else {
+      buttons.forEach(b => b.style.display = '');
+      if (dragHandle) dragHandle.style.display = '';
+      dividers.forEach(d => d.style.display = '');
+    }
   }
 
   function updateToolbarState() {
@@ -811,10 +941,15 @@
 
     const translateBtn = state.toolbar.querySelector('#ai-tl-btn-translate');
     const stopBtn = state.toolbar.querySelector('#ai-tl-btn-stop');
+    const minimizeBtn = state.toolbar.querySelector('#ai-tl-btn-minimize');
     const modeBtn = state.toolbar.querySelector('#ai-tl-btn-mode');
+    const isMinimized = state.toolbar.classList.contains('minimized');
+
+    state.toolbar.classList.toggle('translating', state.isTranslating);
 
     if (stopBtn) {
-      stopBtn.style.display = state.isTranslating && !state.toolbar.classList.contains('minimized') ? '' : 'none';
+      stopBtn.style.display = state.isTranslating ? '' : 'none';
+      stopBtn.title = '停止翻译';
     }
 
     if (translateBtn) {
@@ -825,6 +960,29 @@
           svg.innerHTML = '<circle cx="12" cy="12" r="10" opacity=".3"/><path d="M12 2A10 10 0 102 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="1s" repeatCount="indefinite"/></path>';
         } else {
           svg.innerHTML = '<circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/>';
+        }
+      }
+    }
+
+    if (minimizeBtn) {
+      const svg = minimizeBtn.querySelector('svg');
+      const tooltip = minimizeBtn.querySelector('.tooltip');
+      minimizeBtn.classList.toggle('active', state.isTranslating && isMinimized);
+      minimizeBtn.title = isMinimized
+        ? (state.isTranslating ? '翻译中，点击展开' : '展开')
+        : '最小化';
+      if (tooltip) {
+        tooltip.textContent = isMinimized
+          ? (state.isTranslating ? '翻译中，点击展开' : '展开')
+          : '最小化';
+      }
+      if (svg) {
+        if (isMinimized && state.isTranslating) {
+          svg.innerHTML = '<circle cx="12" cy="12" r="10" opacity=".25"/><path d="M12 2A10 10 0 102 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="1s" repeatCount="indefinite"/></path>';
+        } else if (isMinimized) {
+          svg.innerHTML = '<polyline points="9 6 15 12 9 18"/>';
+        } else {
+          svg.innerHTML = '<polyline points="6 9 12 15 18 9"/>';
         }
       }
     }
