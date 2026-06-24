@@ -213,9 +213,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             translateBtn.disabled = false;
 
             if (res.translatedCount > 0) {
-              updateStatus('ready', `翻译完成！已翻译 ${res.translatedCount} 段`);
+              updateStatus('ready', `当前窗口已翻译 ${res.translatedCount} 段`);
             } else {
-              updateStatus('ready', '翻译完成');
+              updateStatus('ready', '当前窗口已翻译');
             }
           }
         } catch {

@@ -23,6 +23,8 @@
     CONCURRENT_BATCHES: 3,    // 并发批次数
     INTER_CHUNK_DELAY: 50,    // 批次块间延迟(ms)
     DEBOUNCE_DELAY: 50,       // DOM 变化防抖延迟
+    SCROLL_DEBOUNCE_DELAY: 250, // 滚动后延迟翻译(ms)
+    VIEWPORT_MARGIN: 160,     // 视口外预加载范围(px)
     MIN_TEXT_LENGTH: 2,       // 最小翻译文本长度
     MAX_TEXT_LENGTH: 5000,    // 单段最大翻译文本长度
     TRANSLATION_ATTR: 'data-ai-translated', // 标记已翻译元素
@@ -55,7 +57,11 @@
     translationCache: new Map(), // 原文 → 译文 临时缓存（页面离开自动销毁）
     observer: null,
     toolbar: null,
-    progressEl: null
+    progressEl: null,
+    viewportTranslationEnabled: false,
+    pendingViewportTranslation: false,
+    viewportScrollTimer: null,
+    viewportListenersActive: false
   };
 
   // ============ 初始化 ============
@@ -134,7 +140,17 @@
 
   // ============ 翻译流程 ============
   async function startTranslation(options = {}) {
-    if (state.isTranslating) return;
+    const silent = options.silent === true;
+    applyTranslationOptions(options);
+    state.enabled = true;
+    state.viewportTranslationEnabled = true;
+    enableViewportTranslation();
+
+    if (state.isTranslating) {
+      state.pendingViewportTranslation = true;
+      return;
+    }
+
     state.isTranslating = true;
     state._abortTranslation = false;
 
@@ -142,12 +158,16 @@
     updateToolbarState();
 
     // 显示进度
-    showProgress('正在准备翻译...');
+    if (!silent) {
+      showProgress('正在扫描当前窗口...');
+    }
 
     try {
-      // 获取页面上所有需要翻译的文本节点
-      const textNodes = collectTextNodes(document.body);
-      showProgress(`发现 ${textNodes.length} 个文本块，开始翻译...`);
+      // 只获取当前视口附近需要翻译的文本节点
+      const textNodes = collectTextNodes(document.body, { visibleOnly: true });
+      if (!silent) {
+        showProgress(`当前窗口发现 ${textNodes.length} 个文本块，开始翻译...`);
+      }
 
       // 过滤掉太短或已翻译的文本
       const toTranslate = textNodes.filter(item =>
@@ -156,10 +176,9 @@
       );
 
       if (toTranslate.length === 0) {
-        showToast('页面已全部翻译完成 ✓');
-        hideProgress();
-        state.isTranslating = false;
-        updateToolbarState();
+        if (!silent) {
+          showToast('当前窗口已翻译完成 ✓');
+        }
         return;
       }
 
@@ -180,11 +199,10 @@
 
       // 如果全部命中缓存，直接完成
       if (uncached.length === 0) {
-        state.translatedCount = translatedCount;
-        showToast(`翻译完成！已翻译 ${translatedCount} 段（缓存）✓`);
-        hideProgress();
-        state.isTranslating = false;
-        updateToolbarState();
+        state.translatedCount = (state.translatedCount || 0) + translatedCount;
+        if (!silent) {
+          showToast(`当前窗口翻译完成！已翻译 ${translatedCount} 段（缓存）✓`);
+        }
         return;
       }
 
@@ -211,6 +229,10 @@
               sourceLang: state.sourceLang
             });
 
+            if (state._abortTranslation) {
+              return false;
+            }
+
             if (response?.translations) {
               for (let j = 0; j < batch.length; j++) {
                 const item = batch[j];
@@ -234,14 +256,14 @@
 
         // 检查是否被中止
         if (state._abortTranslation) {
-          hideProgress();
-          updateToolbarState();
           return;
         }
 
         // 更新进度
-        const progress = Math.round(Math.min((chunkStart + CONFIG.CONCURRENT_BATCHES) / batches.length, 1) * 100);
-        showProgress(`翻译中... ${progress}% (${translatedCount}/${toTranslate.length})`);
+        if (!silent) {
+          const progress = Math.round(Math.min((chunkStart + CONFIG.CONCURRENT_BATCHES) / batches.length, 1) * 100);
+          showProgress(`当前窗口翻译中... ${progress}% (${translatedCount}/${toTranslate.length})`);
+        }
 
         // 块间小延迟避免 API 限频
         if (chunkStart + CONFIG.CONCURRENT_BATCHES < batches.length) {
@@ -249,20 +271,30 @@
         }
       }
 
-      state.translatedCount = translatedCount;
-      showToast(`翻译完成！已翻译 ${translatedCount} 段 ✓`);
+      state.translatedCount = (state.translatedCount || 0) + translatedCount;
+      if (!silent) {
+        showToast(`当前窗口翻译完成！已翻译 ${translatedCount} 段 ✓`);
+      }
     } catch (err) {
       console.error('AI Translate: 翻译出错', err);
-      showToast('翻译失败: ' + err.message);
+      if (!silent) {
+        showToast('翻译失败: ' + err.message);
+      }
     } finally {
       state.isTranslating = false;
       hideProgress();
       updateToolbarState();
+
+      if (state.pendingViewportTranslation && state.viewportTranslationEnabled && !state._abortTranslation) {
+        state.pendingViewportTranslation = false;
+        scheduleViewportTranslation(0);
+      }
     }
   }
 
   // ============ 文本节点收集 ============
-  function collectTextNodes(root) {
+  function collectTextNodes(root, options = {}) {
+    const visibleOnly = options.visibleOnly === true;
     const results = [];
     const walker = document.createTreeWalker(
       root,
@@ -316,6 +348,8 @@
     const seen = new Set();
     while ((node = walker.nextNode())) {
       const text = node.textContent.trim();
+      if (visibleOnly && !isTextNodeNearViewport(node)) continue;
+
       // 去重（同一个父元素下可能被多次遍历）
       const key = node.parentElement ? node.parentElement : node;
       if (seen.has(key)) continue;
@@ -400,6 +434,8 @@
     // 中止进行中的翻译
     state._abortTranslation = true;
     state.isTranslating = false;
+    state.enabled = false;
+    disableViewportTranslation();
 
     // 恢复双语元素
     document.querySelectorAll(`[${CONFIG.TRANSLATION_ATTR}]`).forEach(el => {
@@ -541,9 +577,9 @@
     toolbar.id = 'ai-translate-toolbar';
     toolbar.innerHTML = `
       <div class="drag-handle"><svg width="12" height="4" viewBox="0 0 12 4"><circle cx="2" cy="2" r="1.2" fill="currentColor"/><circle cx="6" cy="2" r="1.2" fill="currentColor"/><circle cx="10" cy="2" r="1.2" fill="currentColor"/></svg></div>
-      <button id="ai-tl-btn-translate" title="翻译页面">
+      <button id="ai-tl-btn-translate" title="翻译当前窗口">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
-        <span class="tooltip">翻译页面</span>
+        <span class="tooltip">翻译当前窗口</span>
       </button>
       <button id="ai-tl-btn-mode" title="切换翻译模式">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="8" height="6" rx="1"/><rect x="14" y="15" width="8" height="6" rx="1"/><path d="M8 6v2a2 2 0 01-2 2H4"/><path d="M20 15v2a2 2 0 01-2 2h-2"/><path d="M6 9v12"/><path d="M18 15V3"/></svg>
@@ -705,6 +741,78 @@
     elements.forEach((el, index) => {
       if (index > 0) el.remove();
     });
+  }
+
+  function applyTranslationOptions(options = {}) {
+    const keys = ['engine', 'targetLang', 'sourceLang', 'mode', 'bilingualStyle', 'translationColor'];
+    for (const key of keys) {
+      if (options[key] !== undefined) {
+        state[key] = options[key];
+      }
+    }
+  }
+
+  function enableViewportTranslation() {
+    if (state.viewportListenersActive) return;
+    window.addEventListener('scroll', handleViewportChanged, { passive: true });
+    window.addEventListener('resize', handleViewportChanged);
+    state.viewportListenersActive = true;
+  }
+
+  function disableViewportTranslation() {
+    state.viewportTranslationEnabled = false;
+    state.pendingViewportTranslation = false;
+    clearTimeout(state.viewportScrollTimer);
+    if (!state.viewportListenersActive) return;
+    window.removeEventListener('scroll', handleViewportChanged);
+    window.removeEventListener('resize', handleViewportChanged);
+    state.viewportListenersActive = false;
+  }
+
+  function handleViewportChanged() {
+    if (!state.viewportTranslationEnabled) return;
+    scheduleViewportTranslation();
+  }
+
+  function scheduleViewportTranslation(delay = CONFIG.SCROLL_DEBOUNCE_DELAY) {
+    clearTimeout(state.viewportScrollTimer);
+    state.viewportScrollTimer = setTimeout(() => {
+      if (!state.viewportTranslationEnabled) return;
+      startTranslation({ silent: true });
+    }, delay);
+  }
+
+  function isTextNodeNearViewport(node) {
+    const parent = node.parentElement;
+    if (!parent) return false;
+
+    const rect = getTextNodeRect(node) || parent.getBoundingClientRect();
+    if (!rect) return false;
+
+    return isRectNearViewport(rect);
+  }
+
+  function getTextNodeRect(node) {
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rect = range.getBoundingClientRect();
+      range.detach?.();
+      if (rect.width > 0 || rect.height > 0) {
+        return rect;
+      }
+    } catch (e) {
+      return null;
+    }
+    return null;
+  }
+
+  function isRectNearViewport(rect) {
+    const margin = CONFIG.VIEWPORT_MARGIN;
+    return rect.bottom >= -margin &&
+      rect.top <= window.innerHeight + margin &&
+      rect.right >= -margin &&
+      rect.left <= window.innerWidth + margin;
   }
 
   function makeDraggable(el) {
