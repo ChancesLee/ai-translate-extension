@@ -24,8 +24,11 @@
     INTER_CHUNK_DELAY: 50,    // 批次块间延迟(ms)
     DEBOUNCE_DELAY: 50,       // DOM 变化防抖延迟
     SCROLL_DEBOUNCE_DELAY: 250, // 滚动后延迟翻译(ms)
+    SELECTION_DEBOUNCE_DELAY: 80, // 划词选区稳定延迟(ms)
     VIEWPORT_MARGIN: 160,     // 视口外预加载范围(px)
     MIN_TEXT_LENGTH: 2,       // 最小翻译文本长度
+    MIN_SELECTION_LENGTH: 2,   // 划词翻译最小长度
+    MAX_SELECTION_LENGTH: 2000, // 划词翻译最大长度
     MAX_TEXT_LENGTH: 5000,    // 单段最大翻译文本长度
     TRANSLATION_ATTR: 'data-ai-translated', // 标记已翻译元素
     ORIGINAL_ATTR: 'data-ai-original',      // 存储原文
@@ -64,7 +67,11 @@
     viewportTranslationEnabled: false,
     pendingViewportTranslation: false,
     viewportScrollTimer: null,
-    viewportListenersActive: false
+    viewportListenersActive: false,
+    selectionTimer: null,
+    selectionRequestId: 0,
+    isPointerSelecting: false,
+    activeSelectionText: ''
   };
 
   // ============ 初始化 ============
@@ -95,7 +102,7 @@
     });
 
     // 监听选中文本翻译
-    document.addEventListener('mouseup', handleTextSelection);
+    initSelectionTranslation();
 
     // 检测当前页面是否已经翻译过
     checkExistingTranslations();
@@ -470,56 +477,151 @@
   }
 
   // ============ 选中文本翻译 ============
-  async function handleTextSelection(e) {
-    // 忽略工具栏上的点击
-    if (e.target.closest('.ai-translate-toolbar') ||
-        e.target.closest('.ai-translate-inline-popup')) {
+  function initSelectionTranslation() {
+    document.addEventListener('mousedown', handleSelectionPointerDown, true);
+    document.addEventListener('mouseup', handleTextSelection, true);
+    document.addEventListener('keyup', handleTextSelection, true);
+    document.addEventListener('selectionchange', handleSelectionChanged);
+    document.addEventListener('touchstart', handleSelectionPointerDown, { capture: true, passive: true });
+    document.addEventListener('touchend', handleTextSelection, { capture: true, passive: true });
+    window.addEventListener('scroll', hideInlinePopup, { passive: true });
+  }
+
+  function handleSelectionPointerDown(e) {
+    if (isExtensionUiTarget(e.target)) return;
+    state.isPointerSelecting = true;
+    hideInlinePopup();
+  }
+
+  function handleTextSelection(e) {
+    if (isExtensionUiTarget(e.target)) {
       return;
     }
 
-    const selection = window.getSelection();
-    const text = selection?.toString()?.trim();
+    state.isPointerSelecting = false;
 
-    if (!text || text.length < 4 || text.length > 2000) {
+    if (e.key === 'Escape') {
       hideInlinePopup();
       return;
     }
 
-    // 延迟显示，避免每次选择都触发
-    clearTimeout(handleTextSelection._timeout);
-    handleTextSelection._timeout = setTimeout(async () => {
-      const range = selection.getRangeAt(0);
-      const rect = range.getBoundingClientRect();
-
-      // 翻译
-      const translation = await translateText(text);
-
-      if (translation && translation !== text) {
-        showInlinePopup(rect, text, translation);
-      }
-    }, 500);
+    scheduleSelectionTranslation(0);
   }
 
-  function showInlinePopup(rect, original, translation) {
+  function handleSelectionChanged() {
+    if (state.isPointerSelecting) return;
+    scheduleSelectionTranslation(CONFIG.SELECTION_DEBOUNCE_DELAY);
+  }
+
+  function scheduleSelectionTranslation(delay) {
+    clearTimeout(state.selectionTimer);
+    state.selectionTimer = setTimeout(translateCurrentSelection, delay);
+  }
+
+  async function translateCurrentSelection() {
+    const snapshot = getSelectionSnapshot();
+
+    if (!snapshot) {
+      hideInlinePopup();
+      return;
+    }
+
+    if (snapshot.text === state.activeSelectionText && isInlinePopupVisible()) {
+      return;
+    }
+
+    const requestId = ++state.selectionRequestId;
+    state.activeSelectionText = snapshot.text;
+    showInlinePopup(snapshot.rect, snapshot.text, '翻译中...', { loading: true });
+
+    const cached = state.translationCache.get(snapshot.text);
+    const translation = cached && cached !== snapshot.text
+      ? cached
+      : await translateText(snapshot.text);
+
+    if (requestId !== state.selectionRequestId) return;
+
+    const latest = getSelectionSnapshot();
+    if (!latest || latest.text !== snapshot.text) {
+      hideInlinePopup();
+      return;
+    }
+
+    if (translation && translation !== snapshot.text) {
+      state.translationCache.set(snapshot.text, translation);
+      showInlinePopup(latest.rect, snapshot.text, translation);
+    } else {
+      showInlinePopup(latest.rect, snapshot.text, '未获取到有效翻译', { error: true });
+    }
+  }
+
+  function getSelectionSnapshot() {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+      return null;
+    }
+
+    const text = selection.toString().trim();
+    if (text.length < CONFIG.MIN_SELECTION_LENGTH || text.length > CONFIG.MAX_SELECTION_LENGTH) {
+      return null;
+    }
+
+    try {
+      const range = selection.getRangeAt(0).cloneRange();
+      const rect = getRangeRect(range);
+      range.detach?.();
+      if (!rect) return null;
+      return { text, rect };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function getRangeRect(range) {
+    const rects = Array.from(range.getClientRects())
+      .filter(rect => rect.width > 0 || rect.height > 0);
+
+    if (rects.length > 0) {
+      return rects[rects.length - 1];
+    }
+
+    const rect = range.getBoundingClientRect();
+    if (rect.width > 0 || rect.height > 0) {
+      return rect;
+    }
+
+    return null;
+  }
+
+  function showInlinePopup(rect, original, translation, options = {}) {
     let popup = document.querySelector('.ai-translate-inline-popup');
     if (!popup) {
       popup = document.createElement('div');
       popup.className = 'ai-translate-inline-popup';
       document.body.appendChild(popup);
-
-      // 点击其他地方关闭
-      document.addEventListener('click', (e) => {
-        if (!popup.contains(e.target)) {
-          hideInlinePopup();
-        }
-      }, { once: true });
     }
+
+    popup.classList.toggle('loading', options.loading === true);
+    popup.classList.toggle('error', options.error === true);
+
+    const translationHtml = options.loading
+      ? '<span class="inline-spinner"></span><span>翻译中...</span>'
+      : escapeHtml(translation);
 
     popup.innerHTML = `
       <div class="original">${escapeHtml(original)}</div>
-      <div class="translation">${escapeHtml(translation)}</div>
+      <div class="translation">${translationHtml}</div>
       <div class="powered-by">Powered by AI Translate</div>
     `;
+
+    positionInlinePopup(popup, rect);
+  }
+
+  function positionInlinePopup(popup, rect) {
+    popup.style.display = 'block';
+    popup.style.visibility = 'hidden';
+    popup.style.left = '0px';
+    popup.style.top = '0px';
 
     // 定位弹窗
     const popupRect = popup.getBoundingClientRect();
@@ -537,14 +639,34 @@
 
     popup.style.top = top + 'px';
     popup.style.left = left + 'px';
-    popup.style.display = 'block';
+    popup.style.visibility = 'visible';
   }
 
   function hideInlinePopup() {
+    clearTimeout(state.selectionTimer);
+    state.selectionRequestId++;
+    state.activeSelectionText = '';
+
     const popup = document.querySelector('.ai-translate-inline-popup');
     if (popup) {
       popup.style.display = 'none';
     }
+  }
+
+  function isInlinePopupVisible() {
+    const popup = document.querySelector('.ai-translate-inline-popup');
+    return popup?.style.display === 'block';
+  }
+
+  function isExtensionUiTarget(target) {
+    const element = target?.nodeType === Node.ELEMENT_NODE
+      ? target
+      : target?.parentElement;
+
+    return Boolean(
+      element?.closest?.('.ai-translate-toolbar') ||
+      element?.closest?.('.ai-translate-inline-popup')
+    );
   }
 
   // ============ 工具栏创建 ============

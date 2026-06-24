@@ -269,6 +269,27 @@
   line-height: 1.5;
 }
 
+.ai-translate-inline-popup.loading .translation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #475569;
+}
+
+.ai-translate-inline-popup.error .translation {
+  color: #b45309;
+}
+
+.ai-translate-inline-popup .inline-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #dbeafe;
+  border-top-color: #0f766e;
+  border-radius: 50%;
+  animation: ai-translate-spin 0.8s linear infinite;
+  flex: 0 0 auto;
+}
+
 .ai-translate-inline-popup .powered-by {
   font-size: 10px;
   color: #94a3b8;
@@ -375,6 +396,14 @@
 
   .ai-translate-inline-popup .translation {
     color: #5eead4;
+  }
+
+  .ai-translate-inline-popup.loading .translation {
+    color: #cbd5e1;
+  }
+
+  .ai-translate-inline-popup.error .translation {
+    color: #fbbf24;
   }
 
   .ai-translate-progress {
