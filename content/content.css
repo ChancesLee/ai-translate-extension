@@ -62,6 +62,10 @@
   position: relative;
 }
 
+.ai-translate-toolbar.minimized button {
+  border-radius: 50%;
+}
+
 .ai-translate-toolbar button svg {
   width: 19px;
   height: 19px;
