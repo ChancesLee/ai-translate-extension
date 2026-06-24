@@ -34,6 +34,11 @@
   min-height: 46px;
   padding: 5px;
   border-radius: 999px;
+  cursor: grab;
+}
+
+.ai-translate-toolbar.dragging {
+  cursor: grabbing;
 }
 
 .ai-translate-toolbar button {
@@ -72,6 +77,15 @@
 .ai-translate-toolbar button.active {
   background: #e0f2fe;
   color: #0369a1;
+}
+
+.ai-translate-toolbar button.danger {
+  color: #dc2626;
+}
+
+.ai-translate-toolbar button.danger:hover {
+  background: #fef2f2;
+  color: #991b1b;
 }
 
 .ai-translate-toolbar button.active::after {
@@ -364,6 +378,15 @@
   .ai-translate-toolbar button.active {
     background: #083344;
     color: #67e8f9;
+  }
+
+  .ai-translate-toolbar button.danger {
+    color: #fca5a5;
+  }
+
+  .ai-translate-toolbar button.danger:hover {
+    background: #450a0a;
+    color: #fecaca;
   }
 
   .ai-translate-toolbar button.active::after {

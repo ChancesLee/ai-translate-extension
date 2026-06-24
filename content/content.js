@@ -68,6 +68,7 @@
     pendingViewportTranslation: false,
     viewportScrollTimer: null,
     viewportListenersActive: false,
+    translationRunId: 0,
     selectionTimer: null,
     selectionRequestId: 0,
     isPointerSelecting: false,
@@ -113,6 +114,10 @@
     switch (message.type) {
       case 'startTranslation':
         await startTranslation(message.options);
+        return { success: true };
+
+      case 'stopTranslation':
+        stopTranslation();
         return { success: true };
 
       case 'restorePage':
@@ -163,6 +168,7 @@
 
     state.isTranslating = true;
     state._abortTranslation = false;
+    const runId = ++state.translationRunId;
 
     // 更新工具栏状态
     updateToolbarState();
@@ -199,6 +205,10 @@
       // 先应用缓存中的翻译（切换模式时无需重新请求 API）
       const uncached = [];
       for (const item of toTranslate) {
+        if (isTranslationStopped(runId)) {
+          return;
+        }
+
         const cached = state.translationCache.get(item.text);
         if (cached !== undefined && cached !== item.text) {
           if (applyTranslation(item, cached)) {
@@ -230,7 +240,6 @@
         const chunk = batches.slice(chunkStart, chunkStart + CONFIG.CONCURRENT_BATCHES);
 
         const chunkPromises = chunk.map(async (batch, chunkIdx) => {
-          const globalIdx = chunkStart + chunkIdx;
           const texts = batch.map(item => item.text);
 
           try {
@@ -242,12 +251,16 @@
               sourceLang: state.sourceLang
             });
 
-            if (state._abortTranslation) {
+            if (isTranslationStopped(runId)) {
               return false;
             }
 
             if (response?.translations) {
               for (let j = 0; j < batch.length; j++) {
+                if (isTranslationStopped(runId)) {
+                  return false;
+                }
+
                 const item = batch[j];
                 const translation = response.translations[j];
                 if (translation && translation !== item.text) {
@@ -269,7 +282,7 @@
         await Promise.all(chunkPromises);
 
         // 检查是否被中止
-        if (state._abortTranslation) {
+        if (isTranslationStopped(runId)) {
           return;
         }
 
@@ -291,19 +304,42 @@
       }
     } catch (err) {
       console.error('AI Translate: 翻译出错', err);
-      if (!silent) {
+      if (!silent && !isTranslationStopped(runId)) {
         showToast('翻译失败: ' + err.message);
       }
     } finally {
-      state.isTranslating = false;
-      hideProgress();
-      updateToolbarState();
+      if (runId === state.translationRunId) {
+        state.isTranslating = false;
+        hideProgress();
+        updateToolbarState();
+      }
 
-      if (state.pendingViewportTranslation && state.viewportTranslationEnabled && !state._abortTranslation) {
+      if (runId === state.translationRunId &&
+          state.pendingViewportTranslation &&
+          state.viewportTranslationEnabled &&
+          !state._abortTranslation) {
         state.pendingViewportTranslation = false;
         scheduleViewportTranslation(0);
       }
     }
+  }
+
+  function stopTranslation(showNotice = true) {
+    state.translationRunId++;
+    state._abortTranslation = true;
+    state.isTranslating = false;
+    state.enabled = false;
+    disableViewportTranslation();
+    hideProgress();
+    updateToolbarState();
+
+    if (showNotice) {
+      showToast('已停止翻译，当前译文已保留');
+    }
+  }
+
+  function isTranslationStopped(runId) {
+    return state._abortTranslation || runId !== state.translationRunId;
   }
 
   // ============ 文本节点收集 ============
@@ -401,11 +437,7 @@
 
   // ============ 恢复页面 ============
   function restorePage() {
-    // 中止进行中的翻译
-    state._abortTranslation = true;
-    state.isTranslating = false;
-    state.enabled = false;
-    disableViewportTranslation();
+    stopTranslation(false);
 
     // 恢复双语元素
     queryAllInOpenRoots(`[${CONFIG.TRANSLATION_ATTR}]`).forEach(el => {
@@ -684,6 +716,10 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
         <span class="tooltip">翻译当前窗口</span>
       </button>
+      <button id="ai-tl-btn-stop" class="danger" title="停止翻译" style="display:none">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+        <span class="tooltip">停止翻译</span>
+      </button>
       <button id="ai-tl-btn-mode" title="切换翻译模式">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="8" height="6" rx="1"/><rect x="14" y="15" width="8" height="6" rx="1"/><path d="M8 6v2a2 2 0 01-2 2H4"/><path d="M20 15v2a2 2 0 01-2 2h-2"/><path d="M6 9v12"/><path d="M18 15V3"/></svg>
         <span class="tooltip">切换模式</span>
@@ -712,6 +748,11 @@
       startTranslation();
     });
 
+    toolbar.querySelector('#ai-tl-btn-stop').addEventListener('click', () => {
+      if (!state.isTranslating) return;
+      stopTranslation();
+    });
+
     toolbar.querySelector('#ai-tl-btn-mode').addEventListener('click', async () => {
       if (state.isTranslating) return;
       state.mode = state.mode === 'bilingual' ? 'immersion' : 'bilingual';
@@ -734,7 +775,13 @@
       chrome.runtime.sendMessage({ type: 'openOptions' });
     });
 
-    toolbar.querySelector('#ai-tl-btn-minimize').addEventListener('click', () => {
+    toolbar.querySelector('#ai-tl-btn-minimize').addEventListener('click', (e) => {
+      if (toolbar.dataset.dragMoved === 'true') {
+        toolbar.dataset.dragMoved = 'false';
+        e.preventDefault();
+        return;
+      }
+
       toolbar.classList.toggle('minimized');
       const buttons = toolbar.querySelectorAll('button:not(#ai-tl-btn-minimize)');
       const dragHandle = toolbar.querySelector('.drag-handle');
@@ -752,6 +799,7 @@
         dividers.forEach(d => d.style.display = '');
         if (chevronSvg) chevronSvg.innerHTML = '<polyline points="6 9 12 15 18 9"/>';
       }
+      updateToolbarState();
     });
 
     // 拖拽
@@ -762,7 +810,12 @@
     if (!state.toolbar) return;
 
     const translateBtn = state.toolbar.querySelector('#ai-tl-btn-translate');
+    const stopBtn = state.toolbar.querySelector('#ai-tl-btn-stop');
     const modeBtn = state.toolbar.querySelector('#ai-tl-btn-mode');
+
+    if (stopBtn) {
+      stopBtn.style.display = state.isTranslating && !state.toolbar.classList.contains('minimized') ? '' : 'none';
+    }
 
     if (translateBtn) {
       translateBtn.classList.toggle('active', state.isTranslating);
@@ -1128,9 +1181,15 @@
 
     let startX, startY, startLeft, startTop;
     let dragging = false;
+    let moved = false;
 
-    handle.addEventListener('mousedown', (e) => {
+    el.addEventListener('mousedown', (e) => {
+      const canDrag = e.target.closest('.drag-handle') || el.classList.contains('minimized');
+      if (e.button !== 0 || !canDrag) return;
+
       dragging = true;
+      moved = false;
+      el.dataset.dragMoved = 'false';
       startX = e.clientX;
       startY = e.clientY;
       const rect = el.getBoundingClientRect();
@@ -1144,6 +1203,10 @@
       if (!dragging) return;
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
+      if (!moved && Math.hypot(dx, dy) < 3) return;
+
+      moved = true;
+      el.classList.add('dragging');
       el.style.right = 'auto';
       el.style.top = 'auto';
       el.style.left = Math.max(0, Math.min(window.innerWidth - el.offsetWidth, startLeft + dx)) + 'px';
@@ -1153,6 +1216,10 @@
     document.addEventListener('mouseup', () => {
       if (dragging) {
         dragging = false;
+        if (moved) {
+          el.dataset.dragMoved = 'true';
+        }
+        el.classList.remove('dragging');
         el.style.transition = '';
       }
     });

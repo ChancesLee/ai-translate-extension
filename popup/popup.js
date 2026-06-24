@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const engineList = document.getElementById('engineList');
   const modelSelect = document.getElementById('modelSelect');
   const translateBtn = document.getElementById('translateBtn');
+  const stopBtn = document.getElementById('stopBtn');
   const restoreBtn = document.getElementById('restoreBtn');
   const modeBilingual = document.getElementById('modeBilingual');
   const modeImmersion = document.getElementById('modeImmersion');
@@ -23,6 +24,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   let settings = {};
   let engines = [];
   let isTranslating = false;
+  let statusPollTimer = null;
+  let translationRequestId = 0;
 
   // ============ 初始化 ============
   async function init() {
@@ -131,14 +134,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const response = await chrome.tabs.sendMessage(tab.id, { type: 'getStatus' });
       if (response) {
-        isTranslating = response.isTranslating;
+        setTranslationControls(response.isTranslating);
         if (response.isTranslating) {
           updateStatus('translating', '翻译中...');
-          translateBtn.classList.add('translating');
-          translateBtn.querySelector('span').textContent = '🌐';
-          translateBtn.querySelector('span').nextSibling.textContent = '翻译中...';
-        }
-        if (response.translatedCount > 0) {
+        } else if (response.translatedCount > 0) {
           updateStatus('ready', `已翻译 ${response.translatedCount} 段`);
         }
       }
@@ -154,6 +153,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (state === 'translating') statusDot.classList.add('translating');
     if (state === 'error') statusDot.classList.add('error');
     statusText.textContent = text;
+  }
+
+  function setTranslationControls(translating) {
+    isTranslating = translating;
+    translateBtn.disabled = translating;
+    translateBtn.classList.toggle('translating', translating);
+    translateBtn.querySelector('span').textContent = '🌐';
+    translateBtn.querySelector('span').nextSibling.textContent = translating ? '翻译中...' : '开始翻译';
+    stopBtn.classList.toggle('hidden', !translating);
+  }
+
+  function clearStatusPolling() {
+    if (statusPollTimer) {
+      clearInterval(statusPollTimer);
+      statusPollTimer = null;
+    }
   }
 
   // ============ 翻译按钮 ============
@@ -184,11 +199,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       // 发送翻译命令
       updateStatus('translating', '正在翻译...');
-      translateBtn.classList.add('translating');
-      translateBtn.querySelector('span').textContent = '🌐';
-      translateBtn.querySelector('span').nextSibling.textContent = '翻译中...';
-      translateBtn.disabled = true;
-      isTranslating = true;
+      setTranslationControls(true);
+      clearStatusPolling();
+      const requestId = ++translationRequestId;
 
       await chrome.tabs.sendMessage(tab.id, {
         type: 'startTranslation',
@@ -200,17 +213,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       });
 
+      if (requestId !== translationRequestId) {
+        return;
+      }
+
       // 轮询状态
-      const pollStatus = setInterval(async () => {
+      statusPollTimer = setInterval(async () => {
         try {
           const res = await chrome.tabs.sendMessage(tab.id, { type: 'getStatus' });
+          if (requestId !== translationRequestId) {
+            clearStatusPolling();
+            return;
+          }
+
           if (res && !res.isTranslating) {
-            clearInterval(pollStatus);
-            isTranslating = false;
-            translateBtn.classList.remove('translating');
-            translateBtn.querySelector('span').textContent = '🌐';
-            translateBtn.querySelector('span').nextSibling.textContent = '开始翻译';
-            translateBtn.disabled = false;
+            clearStatusPolling();
+            setTranslationControls(false);
 
             if (res.translatedCount > 0) {
               updateStatus('ready', `当前窗口已翻译 ${res.translatedCount} 段`);
@@ -219,23 +237,37 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
           }
         } catch {
-          clearInterval(pollStatus);
-          isTranslating = false;
-          translateBtn.classList.remove('translating');
-          translateBtn.querySelector('span').textContent = '🌐';
-          translateBtn.querySelector('span').nextSibling.textContent = '开始翻译';
-          translateBtn.disabled = false;
+          clearStatusPolling();
+          setTranslationControls(false);
           updateStatus('ready', '请刷新页面查看');
         }
       }, 1000);
     } catch (err) {
+      if (!isTranslating) {
+        return;
+      }
+
       console.error('Popup: 翻译失败', err);
       updateStatus('error', `失败: ${err.message}`);
-      translateBtn.classList.remove('translating');
-      translateBtn.querySelector('span').textContent = '🌐';
-      translateBtn.querySelector('span').nextSibling.textContent = '开始翻译';
-      translateBtn.disabled = false;
-      isTranslating = false;
+      clearStatusPolling();
+      setTranslationControls(false);
+    }
+  });
+
+  // ============ 停止按钮 ============
+  stopBtn.addEventListener('click', async () => {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab?.id) return;
+
+      translationRequestId++;
+      clearStatusPolling();
+      await chrome.tabs.sendMessage(tab.id, { type: 'stopTranslation' });
+      setTranslationControls(false);
+      updateStatus('ready', '已停止翻译');
+    } catch (err) {
+      console.error('Popup: 停止失败', err);
+      updateStatus('error', '停止失败');
     }
   });
 
@@ -245,7 +277,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab?.id) return;
 
+      translationRequestId++;
+      clearStatusPolling();
       await chrome.tabs.sendMessage(tab.id, { type: 'restorePage' });
+      setTranslationControls(false);
       updateStatus('ready', '已恢复原始');
     } catch (err) {
       console.error('Popup: 恢复失败', err);
