@@ -30,6 +30,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ============ 初始化 ============
   async function init() {
     try {
+      await cleanupLegacyPageUi();
+
       // 获取设置
       const settingsRes = await chrome.runtime.sendMessage({ type: 'getSettings' });
       if (settingsRes && !settingsRes.error) {
@@ -67,6 +69,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (err) {
       console.error('Popup: 初始化失败', err);
       updateStatus('error', '初始化失败');
+    }
+  }
+
+  async function cleanupLegacyPageUi() {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab?.id) return;
+
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => {
+          document.querySelectorAll('.ai-translate-toolbar, .ai-translate-progress').forEach(el => el.remove());
+        }
+      });
+    } catch (err) {
+      // 某些浏览器内置页面不允许脚本注入，忽略即可。
     }
   }
 

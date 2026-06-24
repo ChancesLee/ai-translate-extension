@@ -6,6 +6,15 @@
 // 静态导入翻译引擎模块
 import { translateText, translateBatch } from '../lib/translators.js';
 
+const ACTION_POPUP = 'popup/popup.html';
+const actionStates = new Map();
+const actionAnimations = new Map();
+const TRANSLATING_BADGE_FRAMES = [
+  { text: '翻', color: '#2563eb' },
+  { text: '译', color: '#0f766e' },
+  { text: '中', color: '#f59e0b' }
+];
+
 // ============ 翻译相关常量 ============
 
 const LANGUAGES = [
@@ -90,6 +99,8 @@ async function handleMessage(message, sender) {
       return await saveSettings(message.settings);
     case 'deleteApiKey':
       return await deleteApiKey(message.engineId);
+    case 'updateActionStatus':
+      return await updateActionStatus(message, sender.tab?.id);
     case 'getLanguages':
       return { languages: LANGUAGES };
     case 'getEngineInfo':
@@ -101,6 +112,136 @@ async function handleMessage(message, sender) {
       return { error: '未知消息类型' };
   }
 }
+
+// ============ 扩展图标状态 ============
+
+async function updateActionStatus({ status, translatedCount }, tabId) {
+  if (!tabId) return { success: false };
+
+  actionStates.set(tabId, { status, translatedCount: translatedCount || 0 });
+
+  if (status === 'translating') {
+    await chrome.action.setPopup({ tabId, popup: '' });
+    await chrome.action.setTitle({ tabId, title: 'AI 智能翻译：翻译中，点击停止' });
+    startActionAnimation(tabId);
+    return { success: true };
+  }
+
+  stopActionAnimation(tabId);
+  await chrome.action.setPopup({ tabId, popup: ACTION_POPUP });
+
+  const badge = getBadgeInfo(status, translatedCount);
+  await chrome.action.setBadgeText({ tabId, text: badge.text });
+  await chrome.action.setBadgeBackgroundColor({ tabId, color: badge.color });
+  await chrome.action.setTitle({ tabId, title: badge.title });
+
+  return { success: true };
+}
+
+function getBadgeInfo(status, translatedCount = 0) {
+  switch (status) {
+    case 'translating':
+      return {
+        text: '翻',
+        color: '#f59e0b',
+        title: 'AI 智能翻译：翻译中'
+      };
+    case 'translated':
+      return {
+        text: translatedCount > 0 ? String(Math.min(translatedCount, 99)) : '✓',
+        color: '#16a34a',
+        title: translatedCount > 0
+          ? `AI 智能翻译：已翻译 ${translatedCount} 段`
+          : 'AI 智能翻译：已翻译'
+      };
+    case 'stopped':
+      return {
+        text: '停',
+        color: '#64748b',
+        title: 'AI 智能翻译：已停止'
+      };
+    case 'error':
+      return {
+        text: '!',
+        color: '#dc2626',
+        title: 'AI 智能翻译：翻译失败'
+      };
+    default:
+      return {
+        text: '',
+        color: '#64748b',
+        title: 'AI 智能翻译'
+      };
+  }
+}
+
+function startActionAnimation(tabId) {
+  if (actionAnimations.has(tabId)) return;
+
+  let frameIndex = 0;
+  const applyFrame = () => {
+    const frame = TRANSLATING_BADGE_FRAMES[frameIndex % TRANSLATING_BADGE_FRAMES.length];
+    frameIndex++;
+    chrome.action.setBadgeText({ tabId, text: frame.text }).catch(() => {});
+    chrome.action.setBadgeBackgroundColor({ tabId, color: frame.color }).catch(() => {});
+    chrome.action.setTitle({ tabId, title: 'AI 智能翻译：翻译中，点击停止' }).catch(() => {});
+  };
+
+  applyFrame();
+  actionAnimations.set(tabId, setInterval(applyFrame, 500));
+}
+
+function stopActionAnimation(tabId) {
+  const timer = actionAnimations.get(tabId);
+  if (timer) {
+    clearInterval(timer);
+    actionAnimations.delete(tabId);
+  }
+}
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.status === 'loading') {
+    updateActionStatus({ status: 'ready' }, tabId).catch(() => {});
+  }
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  stopActionAnimation(tabId);
+  actionStates.delete(tabId);
+});
+
+chrome.action.onClicked.addListener(async (tab) => {
+  if (!tab?.id) return;
+
+  const state = actionStates.get(tab.id) || {};
+  let isTranslating = state.status === 'translating';
+  let translatedCount = state.translatedCount || 0;
+
+  if (!isTranslating) {
+    try {
+      const tabStatus = await chrome.tabs.sendMessage(tab.id, { type: 'getStatus' });
+      isTranslating = tabStatus?.isTranslating === true;
+      translatedCount = tabStatus?.translatedCount || translatedCount;
+    } catch (err) {
+      isTranslating = false;
+    }
+  }
+
+  if (!isTranslating) {
+    await chrome.action.setPopup({ tabId: tab.id, popup: ACTION_POPUP });
+    return;
+  }
+
+  try {
+    await chrome.tabs.sendMessage(tab.id, { type: 'stopTranslation' });
+    await updateActionStatus({
+      status: translatedCount > 0 ? 'stopped' : 'ready',
+      translatedCount
+    }, tab.id);
+  } catch (err) {
+    await updateActionStatus({ status: 'error' }, tab.id);
+  }
+});
 
 // ============ 翻译处理 ============
 

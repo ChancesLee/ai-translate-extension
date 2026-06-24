@@ -11,8 +11,7 @@
   const PROGRESS_SELECTOR = '.ai-translate-progress';
 
   if (window[CONTENT_SCRIPT_FLAG]) {
-    removeDuplicateElements(TOOLBAR_SELECTOR);
-    removeDuplicateElements(PROGRESS_SELECTOR);
+    document.querySelectorAll(`${TOOLBAR_SELECTOR}, ${PROGRESS_SELECTOR}`).forEach(el => el.remove());
     return;
   }
   window[CONTENT_SCRIPT_FLAG] = true;
@@ -95,9 +94,8 @@
     // 清理重复注入遗留的旧 UI，避免拖拽时露出多个悬浮窗
     removeExistingExtensionUi();
 
-    // 创建工具栏
-    createToolbar();
-    createProgressIndicator();
+    // 页面内悬浮工具栏已迁移到浏览器扩展程序栏的 popup / badge
+    syncActionStatus('ready');
 
     // 监听来自 popup / background 的消息
     chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -112,6 +110,7 @@
 
     // 检测当前页面是否已经翻译过
     checkExistingTranslations();
+    syncActionStatus((state.translatedCount || 0) > 0 ? 'translated' : 'ready');
 
     // 页面语言不是中文或本地语言时自动翻译当前可见窗口
     scheduleAutoTranslate();
@@ -180,9 +179,11 @@
     state.isTranslating = true;
     state._abortTranslation = false;
     const runId = ++state.translationRunId;
+    let failed = false;
 
     // 更新工具栏状态
     updateToolbarState();
+    syncActionStatus('translating');
 
     // 显示进度
     if (!silent) {
@@ -205,12 +206,14 @@
       );
 
       if (toTranslate.length === 0) {
+        syncActionStatus((state.translatedCount || 0) > 0 ? 'translated' : 'ready');
         if (!silent) {
           showToast('当前窗口已翻译完成 ✓');
         }
         return;
       }
 
+      const baseTranslatedCount = state.translatedCount || 0;
       let translatedCount = 0;
 
       // 先应用缓存中的翻译（切换模式时无需重新请求 API）
@@ -225,6 +228,7 @@
           if (applyTranslation(item, cached)) {
             state.translatedNodes.add(item.node);
             translatedCount++;
+            state.translatedCount = baseTranslatedCount + translatedCount;
           }
         } else {
           uncached.push(item);
@@ -233,7 +237,8 @@
 
       // 如果全部命中缓存，直接完成
       if (uncached.length === 0) {
-        state.translatedCount = (state.translatedCount || 0) + translatedCount;
+        state.translatedCount = baseTranslatedCount + translatedCount;
+        syncActionStatus('translated');
         if (!silent) {
           showToast(`当前窗口翻译完成！已翻译 ${translatedCount} 段（缓存）✓`);
         }
@@ -279,6 +284,7 @@
                   if (applyTranslation(item, translation)) {
                     state.translatedNodes.add(item.node);
                     translatedCount++;
+                    state.translatedCount = baseTranslatedCount + translatedCount;
                   }
                 }
               }
@@ -298,6 +304,7 @@
         }
 
         // 更新进度
+        syncActionStatus('translating');
         if (!silent) {
           const progress = Math.round(Math.min((chunkStart + CONFIG.CONCURRENT_BATCHES) / batches.length, 1) * 100);
           showProgress(`当前窗口翻译中... ${progress}% (${translatedCount}/${toTranslate.length})`);
@@ -309,7 +316,8 @@
         }
       }
 
-      state.translatedCount = (state.translatedCount || 0) + translatedCount;
+      state.translatedCount = baseTranslatedCount + translatedCount;
+      syncActionStatus('translated');
       if (!silent) {
         showToast(`当前窗口翻译完成！已翻译 ${translatedCount} 段 ✓`);
       }
@@ -318,11 +326,18 @@
       if (!silent && !isTranslationStopped(runId)) {
         showToast('翻译失败: ' + err.message);
       }
+      if (!isTranslationStopped(runId)) {
+        failed = true;
+        syncActionStatus('error');
+      }
     } finally {
       if (runId === state.translationRunId) {
         state.isTranslating = false;
         hideProgress();
         updateToolbarState();
+        if (!failed) {
+          syncActionStatus((state.translatedCount || 0) > 0 ? 'translated' : 'ready');
+        }
       }
 
       if (runId === state.translationRunId &&
@@ -345,6 +360,7 @@
     disableViewportTranslation();
     hideProgress();
     updateToolbarState();
+    syncActionStatus((state.translatedCount || 0) > 0 ? 'stopped' : 'ready');
 
     if (showNotice) {
       showToast('已停止翻译，当前译文已保留');
@@ -353,6 +369,15 @@
 
   function isTranslationStopped(runId) {
     return state._abortTranslation || runId !== state.translationRunId;
+  }
+
+  function syncActionStatus(status) {
+    chrome.runtime.sendMessage({
+      type: 'updateActionStatus',
+      status,
+      translatedCount: state.translatedCount || 0,
+      isTranslating: state.isTranslating
+    }).catch(() => {});
   }
 
   function scheduleAutoTranslate() {
@@ -599,6 +624,7 @@
     state.translatedCount = 0;
     updateToolbarState();
     hideProgress();
+    syncActionStatus('ready');
     showToast('已恢复原始 ✓');
   }
 
@@ -859,8 +885,7 @@
       </button>
     `;
 
-    document.body.appendChild(toolbar);
-    state.toolbar = toolbar;
+    return;
 
     // 事件绑定
     toolbar.querySelector('#ai-tl-btn-translate').addEventListener('click', () => {
@@ -1001,16 +1026,8 @@
 
   // ============ 进度指示器 ============
   function createProgressIndicator() {
-    if (state.progressEl?.isConnected) return;
-
     document.querySelectorAll(PROGRESS_SELECTOR).forEach(el => el.remove());
-
-    const el = document.createElement('div');
-    el.className = 'ai-translate-progress';
-    el.id = 'ai-translate-progress';
-    el.innerHTML = '<div class="spinner"></div><span class="text"></span>';
-    document.body.appendChild(el);
-    state.progressEl = el;
+    state.progressEl = null;
   }
 
   function showProgress(msg) {
