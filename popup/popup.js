@@ -25,10 +25,10 @@ const POPUP_I18N = {
     stopTranslation: '停止翻译',
     restoreOriginal: '恢复原始',
     idle: '待命中',
-    configureApiKeyWarning: '⚠️ 请先在设置页面配置 API Key',
+    configureApiKeyWarning: '请先在设置页面配置 API Key',
     goToSettings: '前往设置',
     initializationFailed: '初始化失败',
-    providerKeyRequired: '⚠️ 请先配置 {name} 的 API Key',
+    providerKeyRequired: '请先配置 {name} 的 API Key',
     translatedCount: '已翻译 {count} 段',
     configureApiKeyFirst: '请先配置 API Key',
     currentWindowTranslatedCount: '当前窗口已翻译 {count} 段',
@@ -62,10 +62,10 @@ const POPUP_I18N = {
     stopTranslation: 'Stop Translation',
     restoreOriginal: 'Restore Original',
     idle: 'Ready',
-    configureApiKeyWarning: '⚠️ Configure an API key in Settings first',
+    configureApiKeyWarning: 'Configure an API key in Settings first',
     goToSettings: 'Open Settings',
     initializationFailed: 'Initialization failed',
-    providerKeyRequired: '⚠️ Configure an API key for {name}',
+    providerKeyRequired: 'Configure an API key for {name}',
     translatedCount: '{count} sections translated',
     configureApiKeyFirst: 'Configure an API key first',
     currentWindowTranslatedCount: '{count} sections translated in this window',
@@ -206,14 +206,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         image.alt = '';
         icon.append(image);
       } else {
-        icon.textContent = engine.icon || '🔌';
+        icon.innerHTML = `
+          <svg class="ui-icon generic-provider-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0z"></path>
+            <path d="M12 16v5"></path>
+          </svg>
+        `;
       }
       const name = document.createElement('span');
       name.className = 'engine-name';
       name.textContent = engine.name;
       const checkMark = document.createElement('span');
       checkMark.className = 'check-mark';
-      checkMark.textContent = '✓';
+      checkMark.innerHTML = `
+        <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m5 12 4 4L19 6"></path>
+        </svg>
+      `;
       item.append(icon, name, checkMark);
       engineList.append(item);
     });

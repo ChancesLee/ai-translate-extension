@@ -1045,6 +1045,23 @@ select:focus-visible {
   text-align: left;
 }
 
+.feature-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.feature-check {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .shortcuts-info {
   margin-top: 20px;
   padding: 16px;

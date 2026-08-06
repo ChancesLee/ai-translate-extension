@@ -170,7 +170,10 @@ body {
 }
 
 .engine-item .engine-icon {
-  font-size: 18px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
 }
 
@@ -179,6 +182,12 @@ body {
   width: 22px;
   height: 22px;
   object-fit: contain;
+}
+
+.engine-item .engine-icon .generic-provider-icon {
+  width: 20px;
+  height: 20px;
+  color: #64748b;
 }
 
 .engine-item .engine-name {
@@ -194,11 +203,18 @@ body {
 }
 
 .engine-item .check-mark {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
   color: #2563eb;
-  font-size: 12px;
-  font-weight: 700;
   opacity: 0;
   transition: opacity 0.2s;
+}
+
+.engine-item .check-mark svg {
+  width: 15px;
+  height: 15px;
 }
 
 .engine-item.selected .check-mark {
@@ -241,8 +257,20 @@ body {
   box-shadow: 0 0 0 1px #2563eb;
 }
 
-.mode-icon {
-  font-size: 16px;
+.ui-icon {
+  display: block;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mode-icon,
+.action-icon {
+  width: 18px;
+  height: 18px;
 }
 
 /* ========== Action Buttons ========== */
@@ -403,6 +431,18 @@ body {
 
 .warning-banner.hidden {
   display: none;
+}
+
+.warning-message {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.warning-icon {
+  width: 17px;
+  height: 17px;
 }
 
 /* ========== Footer ========== */
