@@ -29,6 +29,10 @@ body {
 
 /* ========== Header ========== */
 .popup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 16px 20px 12px;
   border-bottom: 1px solid #f1f5f9;
   background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
@@ -51,6 +55,44 @@ body {
   font-size: 11px;
   color: #64748b;
   font-weight: 400;
+}
+
+.header-settings-btn {
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.header-settings-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.header-settings-btn:hover {
+  background: rgba(37, 99, 235, 0.08);
+  color: #2563eb;
+}
+
+.header-settings-btn:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.4);
+  outline-offset: 2px;
 }
 
 /* ========== Form Sections ========== */
@@ -130,6 +172,13 @@ body {
 .engine-item .engine-icon {
   font-size: 18px;
   flex-shrink: 0;
+}
+
+.engine-item .engine-icon .provider-logo {
+  display: block;
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
 }
 
 .engine-item .engine-name {
@@ -362,25 +411,8 @@ body {
   padding: 12px 20px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   border-top: 1px solid #f1f5f9;
-}
-
-.footer-btn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: none;
-  color: #64748b;
-  font-size: 11px;
-  cursor: pointer;
-  transition: color 0.2s;
-  font-family: inherit;
-}
-
-.footer-btn:hover {
-  color: #2563eb;
 }
 
 .version {
@@ -390,6 +422,10 @@ body {
 
 /* ========== Dark Mode ========== */
 @media (prefers-color-scheme: dark) {
+  .engine-item .engine-icon[data-provider="openai"] .provider-logo {
+    filter: invert(1);
+  }
+
   body {
     background: #0f172a;
     color: #e2e8f0;
@@ -402,6 +438,11 @@ body {
 
   .logo h1 { color: #f1f5f9; }
   .logo .subtitle { color: #94a3b8; }
+  .header-settings-btn { color: #94a3b8; }
+  .header-settings-btn:hover {
+    background: rgba(96, 165, 250, 0.12);
+    color: #93c5fd;
+  }
 
   .form-select {
     background-color: #1e293b;

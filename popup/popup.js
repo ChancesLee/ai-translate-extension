@@ -2,6 +2,83 @@
  * AI 智能翻译 - Popup Script
  */
 
+const POPUP_I18N = {
+  'zh-CN': {
+    documentTitle: 'AI 智能翻译',
+    appName: 'AI 智能翻译',
+    appSubtitle: '多引擎 · 双语对照',
+    openSettings: '打开设置',
+    settings: '设置',
+    sourceLanguage: '源语言',
+    targetLanguage: '目标语言',
+    automaticDetection: '自动检测',
+    simplifiedChinese: '简体中文',
+    traditionalChinese: '繁体中文',
+    translationEngine: '翻译引擎',
+    modelVersion: '模型版本',
+    translationMode: '翻译模式',
+    bilingualMode: '双语对照',
+    immersionMode: '沉浸式',
+    startTranslation: '开始翻译',
+    translating: '翻译中...',
+    translatingNow: '正在翻译...',
+    stopTranslation: '停止翻译',
+    restoreOriginal: '恢复原始',
+    idle: '待命中',
+    configureApiKeyWarning: '⚠️ 请先在设置页面配置 API Key',
+    goToSettings: '前往设置',
+    initializationFailed: '初始化失败',
+    providerKeyRequired: '⚠️ 请先配置 {name} 的 API Key',
+    translatedCount: '已翻译 {count} 段',
+    configureApiKeyFirst: '请先配置 API Key',
+    currentWindowTranslatedCount: '当前窗口已翻译 {count} 段',
+    currentWindowTranslated: '当前窗口已翻译',
+    refreshToView: '请刷新页面查看',
+    failed: '失败：{error}',
+    translationStopped: '已停止翻译',
+    stopFailed: '停止失败',
+    originalRestored: '已恢复原始',
+    restoreFailed: '恢复失败'
+  },
+  en: {
+    documentTitle: 'AI Translator',
+    appName: 'AI Translator',
+    appSubtitle: 'Multi-engine · Bilingual',
+    openSettings: 'Open settings',
+    settings: 'Settings',
+    sourceLanguage: 'Source Language',
+    targetLanguage: 'Target Language',
+    automaticDetection: 'Auto Detect',
+    simplifiedChinese: 'Simplified Chinese',
+    traditionalChinese: 'Traditional Chinese',
+    translationEngine: 'Translation Provider',
+    modelVersion: 'Model Version',
+    translationMode: 'Translation Mode',
+    bilingualMode: 'Bilingual',
+    immersionMode: 'Immersive',
+    startTranslation: 'Translate Page',
+    translating: 'Translating...',
+    translatingNow: 'Translating...',
+    stopTranslation: 'Stop Translation',
+    restoreOriginal: 'Restore Original',
+    idle: 'Ready',
+    configureApiKeyWarning: '⚠️ Configure an API key in Settings first',
+    goToSettings: 'Open Settings',
+    initializationFailed: 'Initialization failed',
+    providerKeyRequired: '⚠️ Configure an API key for {name}',
+    translatedCount: '{count} sections translated',
+    configureApiKeyFirst: 'Configure an API key first',
+    currentWindowTranslatedCount: '{count} sections translated in this window',
+    currentWindowTranslated: 'Current window translated',
+    refreshToView: 'Refresh the page to view the result',
+    failed: 'Failed: {error}',
+    translationStopped: 'Translation stopped',
+    stopFailed: 'Failed to stop translation',
+    originalRestored: 'Original content restored',
+    restoreFailed: 'Failed to restore original content'
+  }
+};
+
 document.addEventListener('DOMContentLoaded', async () => {
   // ============ DOM 元素 ============
   const sourceLangSelect = document.getElementById('sourceLang');
@@ -23,9 +100,27 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ============ 状态 ============
   let settings = {};
   let engines = [];
+  let uiLanguage = 'zh-CN';
   let isTranslating = false;
   let statusPollTimer = null;
   let translationRequestId = 0;
+
+  function t(key, replacements = {}) {
+    const dictionary = POPUP_I18N[uiLanguage] || POPUP_I18N['zh-CN'];
+    const fallback = POPUP_I18N['zh-CN'][key] || key;
+    return String(dictionary[key] || fallback).replace(/\{(\w+)\}/g, (_, name) => replacements[name] ?? '');
+  }
+
+  function applyTranslations() {
+    document.documentElement.lang = uiLanguage;
+    document.querySelectorAll('[data-i18n]').forEach(element => {
+      element.textContent = t(element.dataset.i18n);
+    });
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(element => {
+      element.setAttribute('aria-label', t(element.dataset.i18nAriaLabel));
+    });
+    document.title = t('documentTitle');
+  }
 
   // ============ 初始化 ============
   async function init() {
@@ -37,6 +132,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (settingsRes && !settingsRes.error) {
         settings = settingsRes;
       }
+      uiLanguage = settings.uiLanguage === 'en' ? 'en' : 'zh-CN';
+      applyTranslations();
 
       // 获取引擎信息
       const engineRes = await chrome.runtime.sendMessage({ type: 'getEngineInfo' });
@@ -68,7 +165,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       await checkTabStatus();
     } catch (err) {
       console.error('Popup: 初始化失败', err);
-      updateStatus('error', '初始化失败');
+      updateStatus('error', t('initializationFailed'));
     }
   }
 
@@ -90,25 +187,45 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ============ 渲染引擎列表 ============
   function renderEngines() {
-    engineList.innerHTML = engines.map(engine => `
-      <div class="engine-item ${settings.engine === engine.id ? 'selected' : ''}"
-           data-engine="${engine.id}"
-           title="${engine.name}">
-        <span class="engine-icon">${engine.icon}</span>
-        <span class="engine-name">${engine.name}</span>
-        <span class="check-mark">✓</span>
-      </div>
-    `).join('');
+    engineList.replaceChildren();
+    engines.forEach(engine => {
+      const item = document.createElement('div');
+      item.className = `engine-item ${settings.engine === engine.id ? 'selected' : ''}`.trim();
+      item.dataset.engine = engine.id;
+      item.title = engine.name;
+
+      const icon = document.createElement('span');
+      icon.className = 'engine-icon';
+      icon.dataset.provider = engine.id;
+      if (engine.iconPath) {
+        const image = document.createElement('img');
+        image.className = 'provider-logo';
+        image.src = chrome.runtime.getURL(engine.iconPath);
+        image.alt = '';
+        icon.append(image);
+      } else {
+        icon.textContent = engine.icon || '🔌';
+      }
+      const name = document.createElement('span');
+      name.className = 'engine-name';
+      name.textContent = engine.name;
+      const checkMark = document.createElement('span');
+      checkMark.className = 'check-mark';
+      checkMark.textContent = '✓';
+      item.append(icon, name, checkMark);
+      engineList.append(item);
+    });
 
     // 绑定点击事件
     engineList.querySelectorAll('.engine-item').forEach(item => {
       item.addEventListener('click', async () => {
         const engineId = item.dataset.engine;
         settings.engine = engineId;
-        await chrome.runtime.sendMessage({
+        const response = await chrome.runtime.sendMessage({
           type: 'saveSettings',
           settings: { engine: engineId }
         });
+        settings = response?.settings || settings;
         renderEngines();
         renderModelDropdown();
         checkApiKey();
@@ -120,28 +237,39 @@ document.addEventListener('DOMContentLoaded', async () => {
   function renderModelDropdown() {
     const engineId = settings.engine;
     const engine = engines.find(e => e.id === engineId);
-    if (!engine || !engine.models) return;
+    if (!engine) return;
 
     const selectedModel = settings.modelSelections?.[engineId] || engine.defaultModel;
-
-    modelSelect.innerHTML = engine.models.map(m =>
-      `<option value="${m}" ${m === selectedModel ? 'selected' : ''}>${m}</option>`
-    ).join('');
+    const models = [...new Set([selectedModel, ...(engine.models || [])].filter(Boolean))];
+    modelSelect.replaceChildren();
+    models.forEach(model => {
+      const option = document.createElement('option');
+      option.value = model;
+      option.textContent = model;
+      option.selected = model === selectedModel;
+      modelSelect.append(option);
+    });
   }
 
   // ============ 检查 API Key ============
   function checkApiKey() {
     const currentEngine = settings.engine;
-    const hasKey = settings.apiKeys?.[currentEngine];
+    const hasKey = isProviderConfigured(currentEngine);
 
     if (hasKey) {
       apiKeyWarning.classList.add('hidden');
     } else {
       const engineInfo = engines.find(e => e.id === currentEngine);
       apiKeyWarning.querySelector('span').textContent =
-        `⚠️ 请先配置 ${engineInfo?.name || currentEngine} 的 API Key`;
+        t('providerKeyRequired', { name: engineInfo?.name || currentEngine });
       apiKeyWarning.classList.remove('hidden');
     }
+  }
+
+  function isProviderConfigured(engineId) {
+    const engine = engines.find(item => item.id === engineId);
+    return engine?.requiresApiKey === false
+      || settings.configuredProviderIds?.includes(engineId);
   }
 
   // ============ 检查标签页状态 ============
@@ -154,14 +282,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (response) {
         setTranslationControls(response.isTranslating);
         if (response.isTranslating) {
-          updateStatus('translating', '翻译中...');
+          updateStatus('translating', t('translating'));
         } else if (response.translatedCount > 0) {
-          updateStatus('ready', `已翻译 ${response.translatedCount} 段`);
+          updateStatus('ready', t('translatedCount', { count: response.translatedCount }));
         }
       }
     } catch (err) {
       // 标签页可能无法访问
-      updateStatus('ready', '待命中');
+      updateStatus('ready', t('idle'));
     }
   }
 
@@ -177,8 +305,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     isTranslating = translating;
     translateBtn.disabled = translating;
     translateBtn.classList.toggle('translating', translating);
-    translateBtn.querySelector('span').textContent = '🌐';
-    translateBtn.querySelector('span').nextSibling.textContent = translating ? '翻译中...' : '开始翻译';
+    translateBtn.querySelector('.btn-label').textContent = translating
+      ? t('translating')
+      : t('startTranslation');
     stopBtn.classList.toggle('hidden', !translating);
   }
 
@@ -195,9 +324,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 检查 API Key
     const currentEngine = settings.engine;
-    const hasKey = settings.apiKeys?.[currentEngine];
+    const hasKey = isProviderConfigured(currentEngine);
     if (!hasKey) {
-      updateStatus('error', '请先配置 API Key');
+      updateStatus('error', t('configureApiKeyFirst'));
       return;
     }
 
@@ -216,7 +345,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
 
       // 发送翻译命令
-      updateStatus('translating', '正在翻译...');
+      updateStatus('translating', t('translatingNow'));
       setTranslationControls(true);
       clearStatusPolling();
       const requestId = ++translationRequestId;
@@ -227,7 +356,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           engine: settings.engine,
           targetLang: targetLangSelect.value,
           sourceLang: sourceLangSelect.value,
-          mode: modeBilingual.classList.contains('active') ? 'bilingual' : 'immersion'
+          mode: modeBilingual.classList.contains('active') ? 'bilingual' : 'immersion',
+          providerConfigured: isProviderConfigured(settings.engine)
         }
       });
 
@@ -249,15 +379,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             setTranslationControls(false);
 
             if (res.translatedCount > 0) {
-              updateStatus('ready', `当前窗口已翻译 ${res.translatedCount} 段`);
+              updateStatus('ready', t('currentWindowTranslatedCount', { count: res.translatedCount }));
             } else {
-              updateStatus('ready', '当前窗口已翻译');
+              updateStatus('ready', t('currentWindowTranslated'));
             }
           }
         } catch {
           clearStatusPolling();
           setTranslationControls(false);
-          updateStatus('ready', '请刷新页面查看');
+          updateStatus('ready', t('refreshToView'));
         }
       }, 1000);
     } catch (err) {
@@ -266,7 +396,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       console.error('Popup: 翻译失败', err);
-      updateStatus('error', `失败: ${err.message}`);
+      updateStatus('error', t('failed', { error: err.message }));
       clearStatusPolling();
       setTranslationControls(false);
     }
@@ -282,10 +412,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       clearStatusPolling();
       await chrome.tabs.sendMessage(tab.id, { type: 'stopTranslation' });
       setTranslationControls(false);
-      updateStatus('ready', '已停止翻译');
+      updateStatus('ready', t('translationStopped'));
     } catch (err) {
       console.error('Popup: 停止失败', err);
-      updateStatus('error', '停止失败');
+      updateStatus('error', t('stopFailed'));
     }
   });
 
@@ -299,10 +429,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       clearStatusPolling();
       await chrome.tabs.sendMessage(tab.id, { type: 'restorePage' });
       setTranslationControls(false);
-      updateStatus('ready', '已恢复原始');
+      updateStatus('ready', t('originalRestored'));
     } catch (err) {
       console.error('Popup: 恢复失败', err);
-      updateStatus('error', '恢复失败');
+      updateStatus('error', t('restoreFailed'));
     }
   });
 
@@ -352,10 +482,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ============ 模型选择变化 ============
   modelSelect.addEventListener('change', async () => {
     const engineId = settings.engine;
-    await chrome.runtime.sendMessage({
+    const response = await chrome.runtime.sendMessage({
       type: 'saveSettings',
       settings: { modelSelections: { [engineId]: modelSelect.value } }
     });
+    settings = response?.settings || settings;
   });
 
   // ============ 启动 ============

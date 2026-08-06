@@ -55,6 +55,7 @@
     enabled: true,
     mode: 'immersion',       // 'bilingual' | 'immersion'
     engine: 'deepseek',
+    activeProviderConfigured: false,
     targetLang: 'zh-CN',
     sourceLang: 'auto',
     bilingualStyle: 'below', // 'below' | 'side'
@@ -413,7 +414,7 @@
   }
 
   function hasApiKeyForCurrentEngine() {
-    return Boolean(state.apiKeys?.[state.engine]);
+    return state.activeProviderConfigured === true;
   }
 
   function getPageTextSample() {
@@ -638,16 +639,48 @@
   }
 
   // ============ 单段文本翻译 ============
+  async function requestTranslation(text) {
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const response = await chrome.runtime.sendMessage({
+          type: 'translate',
+          text: text
+        });
+
+        if (response?.error) {
+          throw new Error(response.error);
+        }
+
+        const translation = typeof response?.translation === 'string'
+          ? response.translation.trim()
+          : '';
+
+        if (!translation) {
+          throw new Error('翻译服务未返回结果');
+        }
+
+        return translation;
+      } catch (error) {
+        if (attempt < 2 && isRetryableSelectionError(error)) {
+          await new Promise(resolve => setTimeout(resolve, 400));
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    throw new Error('划词翻译请求失败');
+  }
+
+  function isRetryableSelectionError(error) {
+    const message = String(error?.message || '');
+    return /API 错误 \((408|425|429|500|502|503|504)\)|网络请求失败|failed to fetch|networkerror|超时|timeout/i
+      .test(message);
+  }
+
   async function translateText(text) {
     try {
-      const response = await chrome.runtime.sendMessage({
-        type: 'translate',
-        text: text,
-        engineId: state.engine,
-        targetLang: state.targetLang,
-        sourceLang: state.sourceLang
-      });
-      return response?.translation || text;
+      return await requestTranslation(text);
     } catch (err) {
       console.error('AI Translate: 翻译文本失败', err);
       return text;
@@ -712,10 +745,29 @@
     state.activeSelectionText = snapshot.text;
     showInlinePopup(snapshot.rect, snapshot.text, '翻译中...', { loading: true });
 
-    const cached = state.translationCache.get(snapshot.text);
-    const translation = cached && cached !== snapshot.text
-      ? cached
-      : await translateText(snapshot.text);
+    let translation;
+    try {
+      translation = state.translationCache.has(snapshot.text)
+        ? state.translationCache.get(snapshot.text)
+        : await requestTranslation(snapshot.text);
+    } catch (error) {
+      if (requestId !== state.selectionRequestId) return;
+
+      const latest = getSelectionSnapshot();
+      if (!latest || latest.text !== snapshot.text) {
+        hideInlinePopup();
+        return;
+      }
+
+      console.error('AI Translate: 划词翻译失败', error);
+      showInlinePopup(
+        latest.rect,
+        snapshot.text,
+        formatSelectionTranslationError(error),
+        { error: true }
+      );
+      return;
+    }
 
     if (requestId !== state.selectionRequestId) return;
 
@@ -725,12 +777,30 @@
       return;
     }
 
-    if (translation && translation !== snapshot.text) {
+    if (translation) {
       state.translationCache.set(snapshot.text, translation);
       showInlinePopup(latest.rect, snapshot.text, translation);
     } else {
-      showInlinePopup(latest.rect, snapshot.text, '未获取到有效翻译', { error: true });
+      showInlinePopup(latest.rect, snapshot.text, '翻译服务未返回结果', { error: true });
     }
+  }
+
+  function formatSelectionTranslationError(error) {
+    const message = String(error?.message || '未知错误')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (/401|403|API[ -]?Key|鉴权|权限/i.test(message)) {
+      return '翻译失败：请检查 API Key 或服务权限';
+    }
+    if (/429|rate limit|请求过于频繁|限流/i.test(message)) {
+      return '翻译失败：请求过于频繁，请稍后重试';
+    }
+    if (/网络请求失败|failed to fetch|networkerror|超时|timeout/i.test(message)) {
+      return '翻译失败：网络连接异常，请稍后重试';
+    }
+
+    return `翻译失败：${message.slice(0, 160)}`;
   }
 
   function getSelectionSnapshot() {
@@ -1200,10 +1270,17 @@
   }
 
   function applyTranslationOptions(options = {}) {
-    const keys = ['engine', 'targetLang', 'sourceLang', 'mode', 'bilingualStyle', 'translationColor'];
+    const keys = [
+      'engine', 'targetLang', 'sourceLang', 'mode',
+      'bilingualStyle', 'translationColor', 'providerConfigured'
+    ];
     for (const key of keys) {
       if (options[key] !== undefined) {
-        state[key] = options[key];
+        if (key === 'providerConfigured') {
+          state.activeProviderConfigured = options[key] === true;
+        } else {
+          state[key] = options[key];
+        }
       }
     }
   }
@@ -1412,13 +1489,13 @@
 
   // ============ 键盘快捷键 ============
   document.addEventListener('keydown', (e) => {
-    // Alt+Shift+T - 翻译页面
-    if (e.altKey && e.shiftKey && e.key === 'T') {
+    // Alt/Option+Shift+T - 翻译页面
+    if (e.altKey && e.shiftKey && e.code === 'KeyT') {
       e.preventDefault();
       if (!state.isTranslating) startTranslation();
     }
-    // Alt+Shift+R - 恢复页面
-    if (e.altKey && e.shiftKey && e.key === 'R') {
+    // Alt/Option+Shift+R - 恢复页面
+    if (e.altKey && e.shiftKey && e.code === 'KeyR') {
       e.preventDefault();
       restorePage();
     }

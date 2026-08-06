@@ -58,6 +58,12 @@
     "https://generativelanguage.googleapis.com/*"
   ],
 
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+
   "web_accessible_resources": [
     {
       "resources": ["icons/*", "lib/*"],

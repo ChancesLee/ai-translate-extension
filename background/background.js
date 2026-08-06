@@ -3,12 +3,23 @@
  * 处理 API 调用、消息路由、存储管理
  */
 
-// 静态导入翻译引擎模块
-import { translateText, translateBatch } from '../lib/translators.js';
+// 静态导入翻译协议与内置服务
+import {
+  AUTH_TYPES,
+  PROTOCOLS,
+  getAllTranslators,
+  normalizeProvider,
+  translateText,
+  translateBatch
+} from '../lib/translators.js';
 
 const ACTION_POPUP = 'popup/popup.html';
+const CUSTOM_PROVIDERS_KEY = 'customProviders';
+const PROVIDER_SECRETS_KEY = 'providerSecrets';
 const actionStates = new Map();
 const actionAnimations = new Map();
+let migrationPromise = null;
+let migrationCompleted = false;
 const TRANSLATING_BADGE_FRAMES = [
   { text: '翻', color: '#2563eb' },
   { text: '译', color: '#0f766e' },
@@ -63,7 +74,7 @@ const DEFAULT_SETTINGS = {
   sourceLang: 'auto',
   mode: 'immersion', // 'bilingual' | 'immersion'
   enabled: true,
-  apiKeys: {},
+  uiLanguage: 'zh-CN', // 'zh-CN' | 'en'
   modelSelections: {},
   bilingualStyle: 'below', // 'below' | 'side'
   fontSize: '14px',
@@ -72,13 +83,23 @@ const DEFAULT_SETTINGS = {
 
 // ============ Service Worker 生命周期 ============
 
-chrome.runtime.onInstalled.addListener((details) => {
+chrome.runtime.onInstalled.addListener(async (details) => {
   if (details.reason === 'install') {
-    chrome.storage.sync.set({ settings: DEFAULT_SETTINGS }, () => {
-      console.log('AI 智能翻译插件已安装');
-    });
+    await chrome.storage.sync.set({ settings: DEFAULT_SETTINGS });
+    console.log('AI 智能翻译插件已安装');
   }
+  await migrateLegacyApiKeys();
 });
+
+migrateLegacyApiKeys().catch(error => {
+  console.warn('API Key 迁移失败:', error.message);
+});
+
+if (chrome.storage.local.setAccessLevel) {
+  chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' }).catch(error => {
+    console.warn('本机密钥存储访问级别设置失败:', error.message);
+  });
+}
 
 // ============ 消息处理 ============
 
@@ -97,14 +118,20 @@ async function handleMessage(message, sender) {
       return await getSettings();
     case 'saveSettings':
       return await saveSettings(message.settings);
+    case 'saveApiKey':
+      return await saveApiKey(message.engineId, message.apiKey);
     case 'deleteApiKey':
       return await deleteApiKey(message.engineId);
+    case 'saveCustomProvider':
+      return await saveCustomProvider(message.provider);
+    case 'deleteCustomProvider':
+      return await deleteCustomProvider(message.engineId);
     case 'updateActionStatus':
       return await updateActionStatus(message, sender.tab?.id);
     case 'getLanguages':
       return { languages: LANGUAGES };
     case 'getEngineInfo':
-      return { engines: getAllEngines() };
+      return { engines: await getAllEngines(), protocols: getProtocolOptions() };
     case 'openOptions':
       chrome.runtime.openOptionsPage();
       return { success: true };
@@ -246,48 +273,133 @@ chrome.action.onClicked.addListener(async (tab) => {
 // ============ 翻译处理 ============
 
 async function handleTranslate({ text, engineId, targetLang, sourceLang }) {
-  const settings = await getSettings();
+  const settings = await getInternalSettings();
   const engine = engineId || settings.engine;
   const target = targetLang || settings.targetLang;
   const source = sourceLang || settings.sourceLang;
-  const apiKey = settings.apiKeys?.[engine];
-  const model = settings.modelSelections?.[engine];
+  const provider = await getProviderById(engine);
+  const secrets = await getProviderSecrets();
+  const apiKey = secrets[engine] || '';
+  const model = settings.modelSelections?.[engine] || provider?.defaultModel;
 
-  const result = await translateText(text, engine, target, source, apiKey, model);
+  if (!provider) {
+    throw new Error(`未找到翻译服务: ${engine}`);
+  }
+
+  const result = await translateText(text, provider, target, source, apiKey, model);
   return { translation: result };
 }
 
 async function handleTranslateBatch({ texts, engineId, targetLang, sourceLang }) {
-  const settings = await getSettings();
+  const settings = await getInternalSettings();
   const engine = engineId || settings.engine;
   const target = targetLang || settings.targetLang;
   const source = sourceLang || settings.sourceLang;
-  const apiKey = settings.apiKeys?.[engine];
-  const model = settings.modelSelections?.[engine];
+  const provider = await getProviderById(engine);
+  const secrets = await getProviderSecrets();
+  const apiKey = secrets[engine] || '';
+  const model = settings.modelSelections?.[engine] || provider?.defaultModel;
 
-  const results = await translateBatch(texts, engine, target, source, apiKey, model);
+  if (!provider) {
+    throw new Error(`未找到翻译服务: ${engine}`);
+  }
+
+  const results = await translateBatch(texts, provider, target, source, apiKey, model);
   return { translations: results };
 }
 
 // ============ 设置管理 ============
 
 async function getSettings() {
-  const data = await chrome.storage.sync.get('settings');
-  return { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
+  const settings = await getInternalSettings();
+  const providers = await getAllEngines();
+  const secrets = await getProviderSecrets();
+  const configuredProviderIds = providers
+    .filter(provider => provider.requiresApiKey === false || Boolean(secrets[provider.id]))
+    .map(provider => provider.id);
+  const activeProvider = providers.find(provider => provider.id === settings.engine);
+  const effectiveSettings = activeProvider
+    ? settings
+    : { ...settings, engine: DEFAULT_SETTINGS.engine };
+  const effectiveProvider = activeProvider
+    || providers.find(provider => provider.id === DEFAULT_SETTINGS.engine);
+
+  return {
+    ...effectiveSettings,
+    configuredProviderIds,
+    activeProviderConfigured: effectiveProvider
+      ? effectiveProvider.requiresApiKey === false || configuredProviderIds.includes(effectiveProvider.id)
+      : false
+  };
 }
 
-async function saveSettings(newSettings) {
-  const current = await getSettings();
-  const merged = { ...current, ...newSettings };
-  // 深层合并 apiKeys
-  if (newSettings.apiKeys) {
-    merged.apiKeys = { ...current.apiKeys, ...newSettings.apiKeys };
+async function getInternalSettings() {
+  await migrateLegacyApiKeys();
+  const data = await chrome.storage.sync.get('settings');
+  const storedSettings = data.settings || {};
+  return {
+    ...DEFAULT_SETTINGS,
+    ...storedSettings,
+    modelSelections: {
+      ...DEFAULT_SETTINGS.modelSelections,
+      ...(storedSettings.modelSelections || {})
+    }
+  };
+}
+
+async function saveSettings(newSettings = {}) {
+  if (newSettings.apiKeys && typeof newSettings.apiKeys === 'object') {
+    for (const [engineId, apiKey] of Object.entries(newSettings.apiKeys)) {
+      if (apiKey) await saveApiKey(engineId, apiKey, false);
+    }
   }
+
+  const current = await getInternalSettings();
+  const allowedKeys = [
+    'engine', 'targetLang', 'sourceLang', 'mode', 'enabled',
+    'uiLanguage', 'modelSelections', 'bilingualStyle', 'fontSize', 'translationColor'
+  ];
+  const safeSettings = {};
+  for (const key of allowedKeys) {
+    if (newSettings[key] !== undefined) safeSettings[key] = newSettings[key];
+  }
+
+  if (safeSettings.engine && !(await getProviderById(safeSettings.engine))) {
+    return { success: false, error: '选择的翻译服务不存在' };
+  }
+  if (safeSettings.uiLanguage && !['zh-CN', 'en'].includes(safeSettings.uiLanguage)) {
+    return { success: false, error: '不支持的界面语言' };
+  }
+
+  const merged = { ...current, ...safeSettings };
   if (newSettings.modelSelections) {
     merged.modelSelections = { ...current.modelSelections, ...newSettings.modelSelections };
   }
   await chrome.storage.sync.set({ settings: merged });
-  return { success: true, settings: merged };
+  return { success: true, settings: await getSettings() };
+}
+
+async function saveApiKey(engineId, apiKey, includeSettings = true) {
+  if (!engineId) {
+    return { success: false, error: '缺少服务 ID' };
+  }
+
+  const provider = await getProviderById(engineId);
+  if (!provider) {
+    return { success: false, error: '翻译服务不存在' };
+  }
+
+  const normalizedKey = String(apiKey || '').trim();
+  if (!normalizedKey) {
+    return { success: false, error: 'API Key 不能为空' };
+  }
+
+  const secrets = await getProviderSecrets();
+  secrets[engineId] = normalizedKey;
+  await chrome.storage.local.set({ [PROVIDER_SECRETS_KEY]: secrets });
+  return includeSettings
+    ? { success: true, settings: await getSettings() }
+    : { success: true };
 }
 
 async function deleteApiKey(engineId) {
@@ -295,56 +407,185 @@ async function deleteApiKey(engineId) {
     return { success: false, error: '缺少引擎 ID' };
   }
 
-  const current = await getSettings();
-  const apiKeys = { ...current.apiKeys };
-  delete apiKeys[engineId];
-
-  const merged = { ...current, apiKeys };
-  await chrome.storage.sync.set({ settings: merged });
-  return { success: true, settings: merged };
+  const secrets = await getProviderSecrets();
+  delete secrets[engineId];
+  await chrome.storage.local.set({ [PROVIDER_SECRETS_KEY]: secrets });
+  return { success: true, settings: await getSettings() };
 }
 
 // ============ 引擎信息 ============
 
-function getAllEngines() {
-  return [
-    {
-      id: 'deepseek',
-      name: 'DeepSeek',
-      icon: '🧠',
-      models: ['deepseek-v4-flash', 'deepseek-v4-pro', 'deepseek-chat', 'deepseek-reasoner'],
-      defaultModel: 'deepseek-v4-flash',
-      apiKeyURL: 'https://platform.deepseek.com/api_keys',
-      pricing: '¥1/百万tokens'
-    },
-    {
-      id: 'openai',
-      name: 'OpenAI',
-      icon: '🤖',
-      models: ['gpt-4.1', 'gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'o4-mini'],
-      defaultModel: 'gpt-4o-mini',
-      apiKeyURL: 'https://platform.openai.com/api-keys',
-      pricing: '$2.50/百万tokens'
-    },
-    {
-      id: 'claude',
-      name: 'Claude',
-      icon: '🧠',
-      models: ['claude-sonnet-4-6', 'claude-haiku-4-5', 'claude-opus-4-8'],
-      defaultModel: 'claude-haiku-4-5',
-      apiKeyURL: 'https://console.anthropic.com/keys',
-      pricing: '$3/百万tokens'
-    },
-    {
-      id: 'gemini',
-      name: 'Gemini',
-      icon: '✨',
-      models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
-      defaultModel: 'gemini-2.5-flash',
-      apiKeyURL: 'https://aistudio.google.com/apikey',
-      pricing: '免费额度可用'
+async function getAllEngines() {
+  const customProviders = await getCustomProviders();
+  return getAllTranslators(customProviders);
+}
+
+async function getProviderById(engineId) {
+  const providers = await getAllEngines();
+  return providers.find(provider => provider.id === engineId) || null;
+}
+
+async function getCustomProviders() {
+  const data = await chrome.storage.local.get(CUSTOM_PROVIDERS_KEY);
+  return Array.isArray(data[CUSTOM_PROVIDERS_KEY]) ? data[CUSTOM_PROVIDERS_KEY] : [];
+}
+
+async function getProviderSecrets() {
+  const data = await chrome.storage.local.get(PROVIDER_SECRETS_KEY);
+  const secrets = data[PROVIDER_SECRETS_KEY];
+  return secrets && typeof secrets === 'object' ? { ...secrets } : {};
+}
+
+function getProtocolOptions() {
+  return Object.values(PROTOCOLS).map(protocol => ({
+    id: protocol.id,
+    name: protocol.name,
+    defaultAuthType: protocol.defaultAuthType
+  }));
+}
+
+async function saveCustomProvider(rawProvider = {}) {
+  const provider = validateCustomProvider(rawProvider);
+  const originPattern = getEndpointOriginPattern(provider.endpoint);
+  const hasPermission = await chrome.permissions.contains({ origins: [originPattern] });
+  if (!hasPermission) {
+    return { success: false, error: `尚未授权访问 ${originPattern}` };
+  }
+
+  const customProviders = await getCustomProviders();
+  const existingIndex = customProviders.findIndex(item => item.id === provider.id);
+  if (existingIndex >= 0) {
+    customProviders[existingIndex] = provider;
+  } else {
+    customProviders.push(provider);
+  }
+  await chrome.storage.local.set({ [CUSTOM_PROVIDERS_KEY]: customProviders });
+
+  const current = await getInternalSettings();
+  await chrome.storage.sync.set({
+    settings: {
+      ...current,
+      modelSelections: {
+        ...current.modelSelections,
+        [provider.id]: provider.defaultModel
+      }
     }
-  ];
+  });
+
+  return {
+    success: true,
+    provider,
+    settings: await getSettings()
+  };
+}
+
+async function deleteCustomProvider(engineId) {
+  const customProviders = await getCustomProviders();
+  const provider = customProviders.find(item => item.id === engineId);
+  if (!provider) {
+    return { success: false, error: '只能删除用户自定义服务' };
+  }
+
+  await chrome.storage.local.set({
+    [CUSTOM_PROVIDERS_KEY]: customProviders.filter(item => item.id !== engineId)
+  });
+
+  const secrets = await getProviderSecrets();
+  delete secrets[engineId];
+  await chrome.storage.local.set({ [PROVIDER_SECRETS_KEY]: secrets });
+
+  const current = await getInternalSettings();
+  const modelSelections = { ...current.modelSelections };
+  delete modelSelections[engineId];
+  await chrome.storage.sync.set({
+    settings: {
+      ...current,
+      engine: current.engine === engineId ? DEFAULT_SETTINGS.engine : current.engine,
+      modelSelections
+    }
+  });
+
+  return { success: true, settings: await getSettings() };
+}
+
+function validateCustomProvider(rawProvider) {
+  const id = String(rawProvider.id || `custom-${crypto.randomUUID()}`).trim();
+  const name = String(rawProvider.name || '').trim();
+  const protocol = String(rawProvider.protocol || 'openai-compatible').trim();
+  const endpoint = String(rawProvider.endpoint || '').trim();
+  const defaultModel = String(rawProvider.defaultModel || '').trim();
+  const authType = String(rawProvider.authType || PROTOCOLS[protocol]?.defaultAuthType || 'bearer');
+
+  if (!/^custom-[a-zA-Z0-9_-]+$/.test(id)) throw new Error('自定义服务 ID 无效');
+  if (!name || name.length > 50) throw new Error('服务名称长度应为 1-50 个字符');
+  if (!PROTOCOLS[protocol]) throw new Error('不支持的 API 协议');
+  if (!AUTH_TYPES.has(authType)) throw new Error('不支持的鉴权方式');
+  if (!defaultModel || defaultModel.length > 120) throw new Error('模型 ID 长度应为 1-120 个字符');
+  if (!endpoint || endpoint.length > 1000) throw new Error('API Endpoint 无效');
+
+  getEndpointOriginPattern(endpoint);
+  return normalizeProvider({
+    id,
+    name,
+    icon: '🔌',
+    protocol,
+    endpoint,
+    authType,
+    models: [defaultModel],
+    defaultModel,
+    builtin: false
+  });
+}
+
+function getEndpointOriginPattern(endpoint) {
+  let url;
+  try {
+    url = new URL(String(endpoint).replaceAll('{model}', 'model'));
+  } catch {
+    throw new Error('API Endpoint 格式无效');
+  }
+
+  if (url.username || url.password) throw new Error('API Endpoint 不能包含账号或密码');
+  const isLocalHttp = url.protocol === 'http:'
+    && ['localhost', '127.0.0.1'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !isLocalHttp) {
+    throw new Error('远程服务必须使用 HTTPS；HTTP 仅允许本机地址');
+  }
+
+  return `${url.protocol}//${url.hostname}/*`;
+}
+
+async function migrateLegacyApiKeys() {
+  if (migrationCompleted) return;
+  if (migrationPromise) return migrationPromise;
+
+  migrationPromise = (async () => {
+    const data = await chrome.storage.sync.get('settings');
+    const storedSettings = data.settings || {};
+    const legacyKeys = storedSettings.apiKeys;
+    if (!legacyKeys || typeof legacyKeys !== 'object') {
+      return;
+    }
+
+    const secrets = await getProviderSecrets();
+    for (const [engineId, apiKey] of Object.entries(legacyKeys)) {
+      if (apiKey && !secrets[engineId]) secrets[engineId] = apiKey;
+    }
+    if (Object.keys(legacyKeys).length > 0) {
+      await chrome.storage.local.set({ [PROVIDER_SECRETS_KEY]: secrets });
+    }
+
+    const cleanedSettings = { ...storedSettings };
+    delete cleanedSettings.apiKeys;
+    await chrome.storage.sync.set({ settings: cleanedSettings });
+  })();
+
+  try {
+    await migrationPromise;
+    migrationCompleted = true;
+  } finally {
+    migrationPromise = null;
+  }
 }
 
 // ============ 快捷键处理 ============
