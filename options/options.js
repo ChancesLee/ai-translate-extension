@@ -48,6 +48,8 @@ const OPTIONS_I18N = {
     defaultSourceLanguageHint: '推荐使用自动检测。',
     defaultTargetLanguage: '默认目标语言',
     defaultTargetLanguageHint: '与扩展弹窗使用相同的语言列表。',
+    selectionTranslation: '划词翻译',
+    selectionTranslationHint: '选中文本后自动调用当前模型翻译。',
     defaultTranslationMode: '默认翻译模式',
     immersionMode: '沉浸式',
     immersionModeHint: '使用译文替换原文。',
@@ -188,6 +190,8 @@ const OPTIONS_I18N = {
     defaultSourceLanguageHint: 'Automatic detection is recommended.',
     defaultTargetLanguage: 'Default target language',
     defaultTargetLanguageHint: 'Uses the same language list as the extension popup.',
+    selectionTranslation: 'Selection translation',
+    selectionTranslationHint: 'Automatically translate selected text with the current model.',
     defaultTranslationMode: 'Default translation mode',
     immersionMode: 'Immersive',
     immersionModeHint: 'Replace the original text with the translation.',
@@ -774,6 +778,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     populateLanguageSelect(document.getElementById('defaultSourceLang'), true, settings.sourceLang || 'auto');
     populateLanguageSelect(document.getElementById('defaultTargetLang'), false, settings.targetLang || 'zh-CN');
+    document.getElementById('selectionTranslationEnabled').checked =
+      settings.selectionTranslationEnabled !== false;
     setRadioValue('translationMode', settings.mode || 'immersion');
     setRadioValue('bilingualStyle', settings.bilingualStyle || 'below');
 
@@ -821,6 +827,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       engine: document.getElementById('defaultEngine').value,
       sourceLang: document.getElementById('defaultSourceLang').value,
       targetLang: document.getElementById('defaultTargetLang').value,
+      selectionTranslationEnabled: document.getElementById('selectionTranslationEnabled').checked,
       mode: document.querySelector('input[name="translationMode"]:checked')?.value || 'immersion',
       bilingualStyle: document.querySelector('input[name="bilingualStyle"]:checked')?.value || 'below',
       translationColor: normalizeColor(document.getElementById('translationColorText').value),
@@ -886,7 +893,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   document.querySelectorAll(
-    '#section-preferences select, #section-preferences input[type="radio"]'
+    '#section-preferences select, #section-preferences input[type="radio"], #section-preferences input[type="checkbox"]'
   ).forEach(control => {
     control.addEventListener('change', () => {
       if (control.id === 'uiLanguage') {
@@ -937,6 +944,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       : (engines[0]?.id || '');
     populateLanguageSelect(document.getElementById('defaultSourceLang'), true, 'auto');
     populateLanguageSelect(document.getElementById('defaultTargetLang'), false, 'zh-CN');
+    document.getElementById('selectionTranslationEnabled').checked = true;
     setRadioValue('translationMode', 'immersion');
     setRadioValue('bilingualStyle', 'below');
     colorPicker.value = '#2563eb';

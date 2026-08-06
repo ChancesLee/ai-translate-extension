@@ -689,6 +689,91 @@ select:focus-visible {
   max-width: none;
 }
 
+.pref-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 20px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.pref-toggle-row:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-muted);
+}
+
+.pref-toggle-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.pref-toggle-copy strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pref-toggle-copy small {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.pref-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 24px;
+}
+
+.pref-switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.pref-switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pref-switch-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.24);
+  transition: transform 0.15s ease;
+}
+
+.pref-switch input:checked + .pref-switch-track {
+  background: var(--primary);
+}
+
+.pref-switch input:checked + .pref-switch-track::after {
+  transform: translateX(18px);
+}
+
+.pref-switch input:focus-visible + .pref-switch-track {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+}
+
 .pref-fieldset {
   min-width: 0;
   margin-top: 20px;

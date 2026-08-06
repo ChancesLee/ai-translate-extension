@@ -74,6 +74,7 @@ const DEFAULT_SETTINGS = {
   sourceLang: 'auto',
   mode: 'immersion', // 'bilingual' | 'immersion'
   enabled: true,
+  selectionTranslationEnabled: true,
   uiLanguage: 'zh-CN', // 'zh-CN' | 'en'
   modelSelections: {},
   bilingualStyle: 'below', // 'below' | 'side'
@@ -357,7 +358,8 @@ async function saveSettings(newSettings = {}) {
   const current = await getInternalSettings();
   const allowedKeys = [
     'engine', 'targetLang', 'sourceLang', 'mode', 'enabled',
-    'uiLanguage', 'modelSelections', 'bilingualStyle', 'fontSize', 'translationColor'
+    'selectionTranslationEnabled', 'uiLanguage', 'modelSelections',
+    'bilingualStyle', 'fontSize', 'translationColor'
   ];
   const safeSettings = {};
   for (const key of allowedKeys) {
@@ -369,6 +371,12 @@ async function saveSettings(newSettings = {}) {
   }
   if (safeSettings.uiLanguage && !['zh-CN', 'en'].includes(safeSettings.uiLanguage)) {
     return { success: false, error: '不支持的界面语言' };
+  }
+  if (
+    safeSettings.selectionTranslationEnabled !== undefined
+    && typeof safeSettings.selectionTranslationEnabled !== 'boolean'
+  ) {
+    return { success: false, error: '划词翻译开关值无效' };
   }
 
   const merged = { ...current, ...safeSettings };

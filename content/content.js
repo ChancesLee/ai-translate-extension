@@ -56,6 +56,7 @@
     mode: 'immersion',       // 'bilingual' | 'immersion'
     engine: 'deepseek',
     activeProviderConfigured: false,
+    selectionTranslationEnabled: true,
     targetLang: 'zh-CN',
     sourceLang: 'auto',
     bilingualStyle: 'below', // 'below' | 'side'
@@ -105,6 +106,8 @@
       });
       return true; // 保持消息通道开放
     });
+
+    chrome.storage.onChanged.addListener(handleStorageSettingsChanged);
 
     // 监听选中文本翻译
     initSelectionTranslation();
@@ -702,6 +705,20 @@
   }
 
   // ============ 选中文本翻译 ============
+  function handleStorageSettingsChanged(changes, areaName) {
+    if (areaName !== 'sync' || !changes.settings) return;
+
+    const enabled = changes.settings.newValue?.selectionTranslationEnabled !== false;
+    state.selectionTranslationEnabled = enabled;
+    if (enabled) return;
+
+    clearTimeout(state.selectionTimer);
+    state.selectionRequestId++;
+    state.isPointerSelecting = false;
+    state.activeSelectionText = '';
+    hideInlinePopup();
+  }
+
   function initSelectionTranslation() {
     document.addEventListener('mousedown', handleSelectionPointerDown, true);
     document.addEventListener('mouseup', handleTextSelection, true);
@@ -713,12 +730,17 @@
   }
 
   function handleSelectionPointerDown(e) {
+    if (!state.selectionTranslationEnabled) return;
     if (isExtensionUiTarget(e.target)) return;
     state.isPointerSelecting = true;
     hideInlinePopup();
   }
 
   function handleTextSelection(e) {
+    if (!state.selectionTranslationEnabled) {
+      hideInlinePopup();
+      return;
+    }
     if (isExtensionUiTarget(e.target)) {
       return;
     }
@@ -734,6 +756,7 @@
   }
 
   function handleSelectionChanged() {
+    if (!state.selectionTranslationEnabled) return;
     if (state.isPointerSelecting) return;
     scheduleSelectionTranslation(CONFIG.SELECTION_DEBOUNCE_DELAY);
   }
@@ -744,6 +767,11 @@
   }
 
   async function translateCurrentSelection() {
+    if (!state.selectionTranslationEnabled) {
+      hideInlinePopup();
+      return;
+    }
+
     const snapshot = getSelectionSnapshot();
 
     if (!snapshot) {
@@ -789,6 +817,11 @@
     }
 
     if (requestId !== state.selectionRequestId) return;
+
+    if (!state.selectionTranslationEnabled) {
+      hideInlinePopup();
+      return;
+    }
 
     const latest = getSelectionSnapshot();
     if (!latest || latest.text !== snapshot.text) {
