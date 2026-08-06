@@ -292,6 +292,10 @@
             }
             return true;
           } catch (err) {
+            if (isExtensionContextInvalidated(err)) {
+              state._abortTranslation = true;
+              return false;
+            }
             console.error('AI Translate: 批次翻译失败', err);
             return false;
           }
@@ -323,6 +327,9 @@
         showToast(`当前窗口翻译完成！已翻译 ${translatedCount} 段 ✓`);
       }
     } catch (err) {
+      if (isExtensionContextInvalidated(err)) {
+        return;
+      }
       console.error('AI Translate: 翻译出错', err);
       if (!silent && !isTranslationStopped(runId)) {
         showToast('翻译失败: ' + err.message);
@@ -678,11 +685,18 @@
       .test(message);
   }
 
+  function isExtensionContextInvalidated(error) {
+    return !chrome.runtime?.id
+      || /extension context invalidated/i.test(String(error?.message || ''));
+  }
+
   async function translateText(text) {
     try {
       return await requestTranslation(text);
     } catch (err) {
-      console.error('AI Translate: 翻译文本失败', err);
+      if (!isExtensionContextInvalidated(err)) {
+        console.error('AI Translate: 翻译文本失败', err);
+      }
       return text;
     }
   }
@@ -752,6 +766,11 @@
         : await requestTranslation(snapshot.text);
     } catch (error) {
       if (requestId !== state.selectionRequestId) return;
+
+      if (isExtensionContextInvalidated(error)) {
+        hideInlinePopup();
+        return;
+      }
 
       const latest = getSelectionSnapshot();
       if (!latest || latest.text !== snapshot.text) {

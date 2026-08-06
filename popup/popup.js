@@ -94,8 +94,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const statusDot = statusBar.querySelector('.status-dot');
   const statusText = statusBar.querySelector('.status-text');
   const apiKeyWarning = document.getElementById('apiKeyWarning');
+  const apiKeyWarningText = document.getElementById('apiKeyWarningText');
   const goSettingsBtn = document.getElementById('goSettingsBtn');
   const settingsBtn = document.getElementById('settingsBtn');
+  const translateBtnLabel = document.getElementById('translateBtnLabel');
 
   // ============ 状态 ============
   let settings = {};
@@ -260,8 +262,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       apiKeyWarning.classList.add('hidden');
     } else {
       const engineInfo = engines.find(e => e.id === currentEngine);
-      apiKeyWarning.querySelector('span').textContent =
-        t('providerKeyRequired', { name: engineInfo?.name || currentEngine });
+      if (apiKeyWarningText) {
+        apiKeyWarningText.textContent =
+          t('providerKeyRequired', { name: engineInfo?.name || currentEngine });
+      }
       apiKeyWarning.classList.remove('hidden');
     }
   }
@@ -305,9 +309,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     isTranslating = translating;
     translateBtn.disabled = translating;
     translateBtn.classList.toggle('translating', translating);
-    translateBtn.querySelector('.btn-label').textContent = translating
-      ? t('translating')
-      : t('startTranslation');
+    if (translateBtnLabel) {
+      translateBtnLabel.textContent = translating
+        ? t('translating')
+        : t('startTranslation');
+    }
     stopBtn.classList.toggle('hidden', !translating);
   }
 

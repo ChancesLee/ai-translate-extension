@@ -153,7 +153,7 @@
     <!-- 操作按钮 -->
     <section class="action-section">
       <button id="translateBtn" class="btn-primary">
-        <span>🌐</span><span class="btn-label" data-i18n="startTranslation">开始翻译</span>
+        <span>🌐</span><span id="translateBtnLabel" class="btn-label" data-i18n="startTranslation">开始翻译</span>
       </button>
       <button id="stopBtn" class="btn-danger hidden">
         <span>■</span><span class="btn-label" data-i18n="stopTranslation">停止翻译</span>
@@ -171,7 +171,7 @@
 
     <!-- API Key 提示 -->
     <div id="apiKeyWarning" class="warning-banner hidden">
-      <span data-i18n="configureApiKeyWarning">⚠️ 请先在设置页面配置 API Key</span>
+      <span id="apiKeyWarningText" data-i18n="configureApiKeyWarning">⚠️ 请先在设置页面配置 API Key</span>
       <button id="goSettingsBtn" class="btn-link" data-i18n="goToSettings">前往设置</button>
     </div>
 
