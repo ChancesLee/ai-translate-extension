@@ -8,10 +8,72 @@ const OPTIONS_I18N = {
     appName: 'AI 智能翻译',
     settingsNavigation: '设置导航',
     navApiKeys: '模型配置',
+    navPurchase: '永久买断',
+    navRewards: '积分与广告',
     navPreferences: '偏好设置',
     navAbout: '关于',
     apiSectionTitle: 'API 密钥配置',
     apiSectionDescription: '配置内置服务，或添加任意兼容协议的 API。API Key 只保存在本机扩展存储中。',
+    modelAccessLockedTitle: '模型配置暂时锁定',
+    modelAccessLockedDescription: '体验已结束。已有模型和 API Key 均已保留，解锁永久版后会自动恢复。',
+    goToPurchase: '前往永久解锁',
+    purchaseTitle: '永久解锁',
+    purchaseDescription: '一次购买，永久解锁翻译和模型配置功能。',
+    lifetimeEdition: '永久版',
+    notUnlocked: '未解锁',
+    lifetimeUnlocked: '已永久解锁',
+    purchaseStateTrial: '当前为 2 小时全功能体验版',
+    purchaseStateActive: '体验进行中，解锁后不再受时长限制',
+    purchaseStateExpired: '体验已结束，模型和 API Key 已安全保留',
+    purchaseStateLifetime: '当前设备已解锁全部功能',
+    choosePaymentMethod: '选择支付方式',
+    wechatPay: '微信支付',
+    wechatPayHint: '通过微信扫码完成支付',
+    alipay: '支付宝',
+    alipayHint: '跳转支付宝收银台',
+    paypalHint: '使用 PayPal 账户或银行卡',
+    activateLicenseTitle: '已获得授权码？',
+    activateLicenseDescription: '支付成功后，输入收银台提供的授权码完成永久解锁。',
+    licenseKeyPlaceholder: '输入永久版授权码',
+    activateLicense: '激活永久版',
+    purchaseNotesTitle: '购买说明',
+    purchaseNoteOne: '买断仅解锁扩展功能，翻译模型的 API 费用仍由用户自行承担。',
+    purchaseNoteTwo: '支付密钥和商户私钥只能保存在支付后台，不会写入扩展。',
+    purchaseNoteThree: '更换或重装浏览器时，可使用原授权码重新激活，具体设备规则由支付后台控制。',
+    purchaseBackendNotConfigured: '微信、支付宝和 PayPal 入口已预留；配置支付后台和价格后才能正式收款。',
+    openingCheckout: '正在打开 {provider} 收银台…',
+    checkoutOpened: '收银台已打开，支付成功后请回到此页激活授权码。',
+    activatingLicense: '正在验证授权码…',
+    licenseActivated: '永久版已激活，全部功能已恢复。',
+    rewardCenterTitle: '积分与广告',
+    rewardCenterDescription: '在这里查看使用时长、管理积分并主动观看激励广告。',
+    remainingAccessTime: '剩余使用时长',
+    availablePoints: '可用积分',
+    todayRewardCount: '今日广告奖励',
+    dailyRewardHint: '每天最多领取 6 个积分',
+    trialNotStarted: '体验未开始',
+    trialActive: '全功能体验中',
+    rewardAccessActive: '积分时长已生效',
+    accessExpired: '使用时长已结束',
+    noAvailablePoints: '暂无可用积分',
+    pointExpiresAt: '最近到期：{date}',
+    redeemPointTitle: '兑换使用时长',
+    redeemPointDescription: '使用 1 积分增加 30 分钟，优先扣除最早到期的积分。',
+    redeemPoint: '使用 1 积分',
+    watchAdTitle: '观看激励广告',
+    watchAdDescription: '完整观看一条广告获得 1 积分，每个积分独立有效 5 天。',
+    watchAdReward: '观看广告并领取积分',
+    rewardRulesTitle: '积分规则',
+    rewardRuleOne: '每完整观看一条广告获得 1 积分。',
+    rewardRuleTwo: '每个积分从领取成功起独立有效 5 天。',
+    rewardRuleThree: '每个积分可兑换 30 分钟使用时长，过期自动失效。',
+    rewardRuleFour: '广告为自愿观看；未完整观看不会发放积分。',
+    rewardTrialRequired: '请先在扩展弹窗开始 2 小时体验',
+    rewardLimitReached: '今天的广告奖励次数已用完',
+    openingRewardAd: '正在打开广告页面…',
+    rewardPageOpened: '广告页面已打开，完整观看后积分会自动到账。',
+    redeemingPoint: '正在兑换积分…',
+    pointRedeemed: '兑换成功，已增加 30 分钟使用时长。',
     addCustomProvider: '＋ 添加自定义模型',
     addCustomProviderTitle: '添加自定义服务',
     editCustomProviderTitle: '编辑自定义服务',
@@ -49,6 +111,8 @@ const OPTIONS_I18N = {
     defaultTargetLanguage: '默认目标语言',
     defaultTargetLanguageHint: '与扩展弹窗使用相同的语言列表。',
     selectionTranslation: '划词翻译',
+    pageTranslation: '整页翻译',
+    pageTranslationHint: '控制自动和手动整页翻译；关闭后恢复原文，不影响划词翻译。',
     selectionTranslationHint: '选中文本后自动调用当前模型翻译。',
     defaultTranslationMode: '默认翻译模式',
     immersionMode: '沉浸式',
@@ -150,10 +214,72 @@ const OPTIONS_I18N = {
     appName: 'AI Translator',
     settingsNavigation: 'Settings navigation',
     navApiKeys: 'Model Configuration',
+    navPurchase: 'Lifetime Purchase',
+    navRewards: 'Points & Ads',
     navPreferences: 'Preferences',
     navAbout: 'About',
     apiSectionTitle: 'API Key Configuration',
     apiSectionDescription: 'Configure built-in providers or add any compatible API. API keys stay in local extension storage.',
+    modelAccessLockedTitle: 'Model configuration is locked',
+    modelAccessLockedDescription: 'Your trial has ended. Existing models and API keys are preserved and reactivate after a lifetime unlock.',
+    goToPurchase: 'Unlock lifetime access',
+    purchaseTitle: 'Lifetime Unlock',
+    purchaseDescription: 'Pay once to permanently unlock translation and model configuration.',
+    lifetimeEdition: 'Lifetime Edition',
+    notUnlocked: 'Not unlocked',
+    lifetimeUnlocked: 'Lifetime unlocked',
+    purchaseStateTrial: 'You currently have a 2-hour full-feature trial',
+    purchaseStateActive: 'Trial active. Lifetime access removes the time limit.',
+    purchaseStateExpired: 'Trial ended. Your models and API keys are safely preserved.',
+    purchaseStateLifetime: 'All features are permanently unlocked on this device.',
+    choosePaymentMethod: 'Choose a payment method',
+    wechatPay: 'WeChat Pay',
+    wechatPayHint: 'Complete payment by scanning with WeChat',
+    alipay: 'Alipay',
+    alipayHint: 'Continue to the Alipay checkout',
+    paypalHint: 'Use a PayPal account or card',
+    activateLicenseTitle: 'Already have a license code?',
+    activateLicenseDescription: 'Enter the code supplied after checkout to activate lifetime access.',
+    licenseKeyPlaceholder: 'Enter lifetime license code',
+    activateLicense: 'Activate lifetime access',
+    purchaseNotesTitle: 'Purchase notes',
+    purchaseNoteOne: 'The purchase unlocks extension features only. Model API usage remains the user\'s responsibility.',
+    purchaseNoteTwo: 'Payment credentials and merchant private keys stay on the payment backend and are never bundled with the extension.',
+    purchaseNoteThree: 'The original license code can reactivate after reinstalling. Device limits are enforced by the payment backend.',
+    purchaseBackendNotConfigured: 'WeChat Pay, Alipay, and PayPal entries are ready. Configure the payment backend and price before accepting payments.',
+    openingCheckout: 'Opening {provider} checkout…',
+    checkoutOpened: 'Checkout opened. Return here with the license code after payment.',
+    activatingLicense: 'Validating license code…',
+    licenseActivated: 'Lifetime access activated. All features are restored.',
+    rewardCenterTitle: 'Points & Ads',
+    rewardCenterDescription: 'Check access time, manage points, and voluntarily watch rewarded ads here.',
+    remainingAccessTime: 'Remaining access time',
+    availablePoints: 'Available points',
+    todayRewardCount: 'Ad rewards today',
+    dailyRewardHint: 'Up to 6 points per day',
+    trialNotStarted: 'Trial not started',
+    trialActive: 'Full trial active',
+    rewardAccessActive: 'Point access active',
+    accessExpired: 'Access time ended',
+    noAvailablePoints: 'No available points',
+    pointExpiresAt: 'Next expiry: {date}',
+    redeemPointTitle: 'Redeem access time',
+    redeemPointDescription: 'Use 1 point for 30 minutes. The earliest-expiring point is used first.',
+    redeemPoint: 'Use 1 point',
+    watchAdTitle: 'Watch a rewarded ad',
+    watchAdDescription: 'Complete one ad to earn 1 point. Each point is valid for 5 days.',
+    watchAdReward: 'Watch ad and earn point',
+    rewardRulesTitle: 'Point rules',
+    rewardRuleOne: 'Complete one ad to earn 1 point.',
+    rewardRuleTwo: 'Each point is valid for 5 days from the time it is earned.',
+    rewardRuleThree: 'Each point adds 30 minutes and expires automatically if unused.',
+    rewardRuleFour: 'Ads are voluntary. Incomplete views do not earn points.',
+    rewardTrialRequired: 'Start the 2-hour trial from the extension popup first',
+    rewardLimitReached: 'Today’s ad reward limit has been reached',
+    openingRewardAd: 'Opening the rewarded ad…',
+    rewardPageOpened: 'Ad page opened. Your point will be added after completion.',
+    redeemingPoint: 'Redeeming point…',
+    pointRedeemed: 'Success. 30 minutes have been added.',
     addCustomProvider: '+ Add custom model',
     addCustomProviderTitle: 'Add custom provider',
     editCustomProviderTitle: 'Edit custom provider',
@@ -191,6 +317,8 @@ const OPTIONS_I18N = {
     defaultTargetLanguage: 'Default target language',
     defaultTargetLanguageHint: 'Uses the same language list as the extension popup.',
     selectionTranslation: 'Selection translation',
+    pageTranslation: 'Page translation',
+    pageTranslationHint: 'Control automatic and manual page translation. Turning it off restores the original page without disabling selection translation.',
     selectionTranslationHint: 'Automatically translate selected text with the current model.',
     defaultTranslationMode: 'Default translation mode',
     immersionMode: 'Immersive',
@@ -296,6 +424,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   let languages = [];
   let uiLanguage = 'zh-CN';
   let savedPreferencesSnapshot = '';
+  let rewardTimer = null;
+  let accessRefreshPending = false;
   const platformName = navigator.userAgentData?.platform || navigator.platform || '';
   const isMacOS = /mac|iphone|ipad|ipod/i.test(platformName);
 
@@ -339,19 +469,29 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function activateSection(sectionName) {
+    const targetSection = isAvailableSection(sectionName) ? sectionName : 'engines';
     document.querySelectorAll('.nav-item').forEach(nav => {
-      const active = nav.dataset.section === sectionName;
+      const active = nav.dataset.section === targetSection;
       nav.classList.toggle('active', active);
       if (active) nav.setAttribute('aria-current', 'page');
       else nav.removeAttribute('aria-current');
     });
     document.querySelectorAll('.content-section').forEach(section => {
-      section.classList.toggle('active', section.id === `section-${sectionName}`);
+      section.classList.toggle('active', section.id === `section-${targetSection}`);
     });
   }
 
+  function isAvailableSection(sectionName) {
+    if (sectionName === 'rewards') return settings.commerce?.rewardEnabled === true;
+    if (sectionName === 'purchase') return settings.commerce?.buyoutEnabled === true;
+    return ['engines', 'preferences', 'about'].includes(sectionName);
+  }
+
   document.querySelectorAll('.nav-item').forEach(item => {
-    item.addEventListener('click', () => activateSection(item.dataset.section));
+    item.addEventListener('click', () => {
+      activateSection(item.dataset.section);
+      history.replaceState(null, '', `#${item.dataset.section}`);
+    });
   });
 
   async function loadData() {
@@ -370,9 +510,194 @@ document.addEventListener('DOMContentLoaded', async () => {
     languages = languageResponse?.languages || [];
     uiLanguage = settings.uiLanguage === 'en' ? 'en' : 'zh-CN';
     applyTranslations();
+    applyCommerceVisibility();
+    renderAccessNotice();
+    renderPurchaseCenter();
+    renderRewardCenter();
+    if (settings.commerce?.rewardEnabled === true) startRewardTimer();
     renderProtocolOptions();
     renderEngineConfigs();
     renderPreferences();
+  }
+
+  function isModelConfigurationLocked() {
+    return settings.commerce?.accessControlEnabled === true && settings.access?.configurationLocked === true;
+  }
+
+  function applyCommerceVisibility() {
+    const buyoutEnabled = settings.commerce?.buyoutEnabled === true;
+    const rewardEnabled = settings.commerce?.rewardEnabled === true;
+    document.getElementById('purchaseNavItem').classList.toggle('hidden', !buyoutEnabled);
+    document.getElementById('section-purchase').classList.toggle('hidden', !buyoutEnabled);
+    document.getElementById('rewardNavItem').classList.toggle('hidden', !rewardEnabled);
+    document.getElementById('section-rewards').classList.toggle('hidden', !rewardEnabled);
+  }
+
+  function renderAccessNotice() {
+    const locked = isModelConfigurationLocked();
+    document.getElementById('modelAccessNotice').classList.toggle('hidden', !locked);
+    document.getElementById('addProviderBtn').disabled = locked;
+    if (locked) closeProviderEditor();
+  }
+
+  function getAccessRemainingSeconds(access) {
+    if (access.status === 'lifetime') return 0;
+    if (access.status === 'not_started') return access.remainingSeconds || 2 * 60 * 60;
+    if (access.status !== 'active' || !access.accessUntil) return 0;
+    return Math.max(0, Math.ceil((access.accessUntil - Date.now()) / 1000));
+  }
+
+  function formatDuration(totalSeconds) {
+    const seconds = Math.max(0, Math.floor(totalSeconds));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainder = seconds % 60;
+    return [hours, minutes, remainder].map(value => String(value).padStart(2, '0')).join(':');
+  }
+
+  function formatPointExpiry(timestamp) {
+    return new Date(timestamp).toLocaleString(uiLanguage === 'en' ? 'en-US' : 'zh-CN', {
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+
+  function renderRewardCenter() {
+    const access = settings.access || {
+      status: 'not_started',
+      remainingSeconds: 2 * 60 * 60,
+      pointBalance: 0,
+      dailyRewards: 0,
+      maxDailyRewards: 6
+    };
+    const remainingSeconds = getAccessRemainingSeconds(access);
+    const effectiveStatus = access.status === 'active' && remainingSeconds <= 0
+      ? 'expired'
+      : access.status;
+    const rewardLimitReached = (access.dailyRewards || 0) >= (access.maxDailyRewards || 6);
+    const trialNotStarted = effectiveStatus === 'not_started';
+
+    document.getElementById('rewardAccessTime').textContent = effectiveStatus === 'lifetime'
+      ? '∞'
+      : formatDuration(remainingSeconds);
+    document.getElementById('rewardAccessState').textContent = effectiveStatus === 'lifetime'
+      ? t('lifetimeUnlocked')
+      : (effectiveStatus === 'not_started'
+      ? t('trialNotStarted')
+      : (effectiveStatus === 'expired'
+        ? t('accessExpired')
+        : t(access.totalPointsRedeemed > 0 ? 'rewardAccessActive' : 'trialActive')));
+    document.getElementById('rewardAccessCard').classList.toggle('expired', effectiveStatus === 'expired');
+    document.getElementById('rewardPointBalance').textContent = String(access.pointBalance || 0);
+    document.getElementById('rewardPointExpiry').textContent = access.nextPointExpiryAt
+      ? t('pointExpiresAt', { date: formatPointExpiry(access.nextPointExpiryAt) })
+      : t('noAvailablePoints');
+    document.getElementById('rewardDailyCount').textContent = `${access.dailyRewards || 0} / ${access.maxDailyRewards || 6}`;
+
+    const redeemButton = document.getElementById('rewardRedeemBtn');
+    const watchButton = document.getElementById('rewardWatchAdBtn');
+    redeemButton.disabled = effectiveStatus === 'lifetime' || trialNotStarted || (access.pointBalance || 0) < 1;
+    watchButton.disabled = effectiveStatus === 'lifetime' || trialNotStarted || rewardLimitReached;
+    watchButton.title = trialNotStarted
+      ? t('rewardTrialRequired')
+      : (rewardLimitReached ? t('rewardLimitReached') : '');
+  }
+
+  function setRewardCenterStatus(message, state = '') {
+    const status = document.getElementById('rewardCenterStatus');
+    status.textContent = message;
+    status.className = `reward-center-status ${state}`.trim();
+  }
+
+  function renderPurchaseCenter() {
+    const commerce = settings.commerce || {};
+    const access = settings.access || { status: 'not_started' };
+    const unlocked = access.lifetimeUnlocked === true || access.status === 'lifetime';
+    const configured = commerce.buyoutEnabled === true && commerce.purchaseConfigured === true;
+    const supportedMethods = new Set(commerce.paymentMethods || []);
+
+    document.getElementById('purchasePrice').textContent = commerce.priceLabel || t('notUnlocked');
+    document.getElementById('purchaseBadge').textContent = unlocked
+      ? t('lifetimeUnlocked')
+      : t('notUnlocked');
+    document.getElementById('purchaseStateText').textContent = unlocked
+      ? t('purchaseStateLifetime')
+      : (access.status === 'expired'
+        ? t('purchaseStateExpired')
+        : (access.status === 'active' ? t('purchaseStateActive') : t('purchaseStateTrial')));
+    document.getElementById('purchaseStateCard').classList.toggle('unlocked', unlocked);
+
+    document.querySelectorAll('[data-payment-provider]').forEach(button => {
+      const supported = supportedMethods.has(button.dataset.paymentProvider);
+      button.classList.toggle('hidden', !supported);
+      button.disabled = !configured || unlocked;
+    });
+    document.getElementById('licenseKeyInput').disabled = !configured || unlocked;
+    document.getElementById('activateLicenseBtn').disabled = !configured || unlocked;
+
+    if (unlocked) {
+      setPurchaseStatus(t('licenseActivated'), 'success');
+    } else if (!configured) {
+      setPurchaseStatus(t('purchaseBackendNotConfigured'), 'notice');
+    }
+  }
+
+  function setPurchaseStatus(message, state = '') {
+    const status = document.getElementById('purchaseStatus');
+    status.textContent = message;
+    status.className = `purchase-status ${state}`.trim();
+  }
+
+  async function ensurePaymentApiPermission() {
+    if (settings.commerce?.buyoutEnabled !== true) return false;
+    const origin = settings.commerce?.paymentApiOrigin;
+    if (!origin) return false;
+    const originPattern = `${origin}/*`;
+    try {
+      if (await chrome.permissions.contains({ origins: [originPattern] })) return true;
+      return await chrome.permissions.request({ origins: [originPattern] });
+    } catch {
+      return false;
+    }
+  }
+
+  function applyAccessState(access) {
+    const wasLocked = isModelConfigurationLocked();
+    settings.access = access;
+    const lockChanged = wasLocked !== isModelConfigurationLocked();
+    renderPurchaseCenter();
+    renderRewardCenter();
+    renderAccessNotice();
+    document.getElementById('defaultEngine').disabled = isModelConfigurationLocked();
+    if (lockChanged) renderEngineConfigs();
+  }
+
+  async function refreshAccessState() {
+    if (settings.commerce?.accessControlEnabled !== true) return;
+    if (accessRefreshPending) return;
+    accessRefreshPending = true;
+    try {
+      const response = await chrome.runtime.sendMessage({ type: 'getAccessStatus' });
+      if (!response?.error) applyAccessState(response);
+    } finally {
+      accessRefreshPending = false;
+    }
+  }
+
+  function startRewardTimer() {
+    if (rewardTimer) clearInterval(rewardTimer);
+    rewardTimer = setInterval(() => {
+      const access = settings.access || {};
+      const accessExpiredNow = access.status === 'active' && access.accessUntil <= Date.now();
+      const pointExpiredNow = access.nextPointExpiryAt && access.nextPointExpiryAt <= Date.now();
+      if (accessExpiredNow || pointExpiredNow) {
+        refreshAccessState();
+        return;
+      }
+      renderRewardCenter();
+    }, 1000);
   }
 
   function renderProtocolOptions() {
@@ -406,6 +731,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function createEngineCard(engine) {
+    const configurationLocked = isModelConfigurationLocked();
     const configuredIds = new Set(settings.configuredProviderIds || []);
     const hasKey = configuredIds.has(engine.id);
     const requiresApiKey = engine.requiresApiKey !== false;
@@ -413,6 +739,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const card = createElement('div', 'engine-card');
     card.dataset.engine = engine.id;
+    card.classList.toggle('locked', configurationLocked);
 
     const header = createElement('div', 'engine-card-header');
     const icon = createElement('div', 'engine-card-icon');
@@ -442,7 +769,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     apiKeyInput.type = 'password';
     apiKeyInput.id = `apikey-${engine.id}`;
     apiKeyInput.autocomplete = 'off';
-    apiKeyInput.disabled = !requiresApiKey;
+    apiKeyInput.disabled = configurationLocked || !requiresApiKey;
     apiKeyInput.placeholder = requiresApiKey
       ? (hasKey ? t('apiKeySavedPlaceholder') : t('apiKeyInputPlaceholder', { name: engine.name }))
       : t('apiKeyNotRequired');
@@ -452,6 +779,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     modelInput.type = 'text';
     modelInput.id = `model-${engine.id}`;
     modelInput.className = 'model-select';
+    modelInput.disabled = configurationLocked;
     modelInput.value = selectedModel;
     modelInput.placeholder = t('modelIdPlaceholder');
     const datalistId = `models-${engine.id}`;
@@ -471,9 +799,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const saveKeyButton = createButton(t('saveKey'), 'btn-save-key');
     const deleteKeyButton = createButton(t('deleteKey'), 'btn-delete-key');
     const testButton = createButton(t('testConnection'), 'btn-test');
-    saveKeyButton.disabled = !requiresApiKey;
-    deleteKeyButton.disabled = !requiresApiKey || !hasKey;
-    testButton.disabled = requiresApiKey && !hasKey;
+    saveKeyButton.disabled = configurationLocked || !requiresApiKey;
+    deleteKeyButton.disabled = configurationLocked || !requiresApiKey || !hasKey;
+    testButton.disabled = configurationLocked || (requiresApiKey && !hasKey);
     actions.append(saveKeyButton, deleteKeyButton, testButton);
 
     let editProviderButton = null;
@@ -481,6 +809,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!engine.builtin) {
       editProviderButton = createButton(t('editProvider'), 'btn-test');
       deleteProviderButton = createButton(t('deleteProvider'), 'btn-delete-key');
+      editProviderButton.disabled = configurationLocked;
+      deleteProviderButton.disabled = configurationLocked;
       actions.append(editProviderButton, deleteProviderButton);
     }
     body.append(actions);
@@ -502,6 +832,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     card.append(testStatus);
 
     apiKeyInput.addEventListener('input', () => {
+      if (configurationLocked) return;
       const hasStoredKey = settings.configuredProviderIds?.includes(engine.id);
       testButton.disabled = requiresApiKey && !hasStoredKey && !apiKeyInput.value.trim();
     });
@@ -522,6 +853,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       await persistApiKey(engine.id);
     });
     modelInput.addEventListener('change', async () => {
+      if (configurationLocked) return;
       const model = modelInput.value.trim();
       if (!model) {
         setKeyStatus(engine.id, t('modelRequired'), 'error');
@@ -548,6 +880,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function persistApiKey(engineId) {
+    if (isModelConfigurationLocked()) return false;
     const input = document.getElementById(`apikey-${engineId}`);
     const apiKey = input.value.trim();
     if (!apiKey) {
@@ -575,6 +908,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function deleteApiKey(engineId) {
+    if (isModelConfigurationLocked()) return;
     const engine = engines.find(item => item.id === engineId);
     if (!confirm(t('deleteKeyConfirm', { name: engine?.name || engineId }))) return;
 
@@ -597,6 +931,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function testConnection(engineId) {
+    if (isModelConfigurationLocked()) return;
     const engine = engines.find(item => item.id === engineId);
     const input = document.getElementById(`apikey-${engineId}`);
     const testButton = input.closest('.engine-card').querySelector('.btn-test');
@@ -638,6 +973,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function openProviderEditor(engine = null) {
+    if (isModelConfigurationLocked()) return;
     providerEditor.classList.remove('hidden');
     document.getElementById('providerEditorTitle').textContent = engine
       ? t('editCustomProviderTitle')
@@ -688,6 +1024,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   providerEditor.addEventListener('submit', async event => {
     event.preventDefault();
+    if (isModelConfigurationLocked()) return;
     providerEditorStatus.textContent = '';
     providerEditorStatus.className = 'test-status';
 
@@ -733,6 +1070,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   async function deleteCustomProvider(engineId) {
+    if (isModelConfigurationLocked()) return;
     const engine = engines.find(item => item.id === engineId);
     if (!confirm(t('deleteProviderConfirm', { name: engine?.name || engineId }))) return;
 
@@ -775,11 +1113,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     defaultEngine.value = engines.some(engine => engine.id === settings.engine)
       ? settings.engine
       : (engines[0]?.id || '');
+    defaultEngine.disabled = isModelConfigurationLocked();
 
     populateLanguageSelect(document.getElementById('defaultSourceLang'), true, settings.sourceLang || 'auto');
     populateLanguageSelect(document.getElementById('defaultTargetLang'), false, settings.targetLang || 'zh-CN');
     document.getElementById('selectionTranslationEnabled').checked =
       settings.selectionTranslationEnabled !== false;
+    document.getElementById('pageTranslationEnabled').checked =
+      settings.pageTranslationEnabled !== false;
     setRadioValue('translationMode', settings.mode || 'immersion');
     setRadioValue('bilingualStyle', settings.bilingualStyle || 'below');
 
@@ -828,6 +1169,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       sourceLang: document.getElementById('defaultSourceLang').value,
       targetLang: document.getElementById('defaultTargetLang').value,
       selectionTranslationEnabled: document.getElementById('selectionTranslationEnabled').checked,
+      pageTranslationEnabled: document.getElementById('pageTranslationEnabled').checked,
       mode: document.querySelector('input[name="translationMode"]:checked')?.value || 'immersion',
       bilingualStyle: document.querySelector('input[name="bilingualStyle"]:checked')?.value || 'below',
       translationColor: normalizeColor(document.getElementById('translationColorText').value),
@@ -890,6 +1232,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     updateDefaultEngineStatus();
     updatePreferencePreview();
+    renderPurchaseCenter();
+    renderRewardCenter();
   }
 
   document.querySelectorAll(
@@ -933,7 +1277,107 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('goApiSettingsBtn').addEventListener('click', () => {
     activateSection('engines');
+    history.replaceState(null, '', '#engines');
     document.getElementById('section-engines').scrollIntoView({ block: 'start' });
+  });
+
+  document.getElementById('goPurchaseBtn').addEventListener('click', () => {
+    activateSection('purchase');
+    history.replaceState(null, '', '#purchase');
+    document.getElementById('section-purchase').scrollIntoView({ block: 'start' });
+  });
+
+  document.querySelectorAll('[data-payment-provider]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const provider = button.dataset.paymentProvider;
+      const providerNames = { wechat: t('wechatPay'), alipay: t('alipay'), paypal: 'PayPal' };
+      button.disabled = true;
+      if (!(await ensurePaymentApiPermission())) {
+        setPurchaseStatus(t('permissionDenied', { origin: settings.commerce?.paymentApiOrigin || '' }), 'error');
+        renderPurchaseCenter();
+        return;
+      }
+      setPurchaseStatus(t('openingCheckout', { provider: providerNames[provider] || provider }), 'loading');
+      const response = await chrome.runtime.sendMessage({ type: 'startPurchase', provider });
+      if (response?.error || response?.success === false) {
+        setPurchaseStatus(response?.error || t('unknownError'), 'error');
+        renderPurchaseCenter();
+        return;
+      }
+      setPurchaseStatus(t('checkoutOpened'), 'success');
+      renderPurchaseCenter();
+    });
+  });
+
+  document.getElementById('licenseActivationForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const input = document.getElementById('licenseKeyInput');
+    const licenseKey = input.value.trim();
+    if (!licenseKey) {
+      input.reportValidity();
+      return;
+    }
+
+    document.getElementById('activateLicenseBtn').disabled = true;
+    if (!(await ensurePaymentApiPermission())) {
+      setPurchaseStatus(t('permissionDenied', { origin: settings.commerce?.paymentApiOrigin || '' }), 'error');
+      renderPurchaseCenter();
+      return;
+    }
+    setPurchaseStatus(t('activatingLicense'), 'loading');
+    const response = await chrome.runtime.sendMessage({ type: 'activateLifetimeLicense', licenseKey });
+    if (response?.error || response?.success === false) {
+      setPurchaseStatus(response?.error || t('unknownError'), 'error');
+      renderPurchaseCenter();
+      return;
+    }
+    input.value = '';
+    applyAccessState(response);
+    setPurchaseStatus(t('licenseActivated'), 'success');
+  });
+
+  document.getElementById('rewardWatchAdBtn').addEventListener('click', async () => {
+    const button = document.getElementById('rewardWatchAdBtn');
+    button.disabled = true;
+    setRewardCenterStatus(t('openingRewardAd'), 'loading');
+    const response = await chrome.runtime.sendMessage({ type: 'openRewardAd' });
+    if (response?.error || response?.success === false) {
+      setRewardCenterStatus(response?.error || t('unknownError'), 'error');
+      renderRewardCenter();
+      return;
+    }
+    setRewardCenterStatus(t('rewardPageOpened'), 'success');
+  });
+
+  document.getElementById('rewardRedeemBtn').addEventListener('click', async () => {
+    const button = document.getElementById('rewardRedeemBtn');
+    button.disabled = true;
+    setRewardCenterStatus(t('redeemingPoint'), 'loading');
+    const response = await chrome.runtime.sendMessage({ type: 'redeemPoint' });
+    if (response?.error || response?.success === false) {
+      setRewardCenterStatus(response?.error || t('unknownError'), 'error');
+      await refreshAccessState();
+      return;
+    }
+    applyAccessState(response);
+    setRewardCenterStatus(t('pointRedeemed'), 'success');
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshAccessState();
+  });
+
+  window.addEventListener('hashchange', () => {
+    const section = location.hash.slice(1);
+    if (isAvailableSection(section)) activateSection(section);
+    else if (section === 'rewards' || section === 'purchase') {
+      activateSection('engines');
+      history.replaceState(null, '', '#engines');
+    }
+  });
+
+  window.addEventListener('unload', () => {
+    if (rewardTimer) clearInterval(rewardTimer);
   });
 
   document.getElementById('resetPrefsBtn').addEventListener('click', () => {
@@ -945,6 +1389,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     populateLanguageSelect(document.getElementById('defaultSourceLang'), true, 'auto');
     populateLanguageSelect(document.getElementById('defaultTargetLang'), false, 'zh-CN');
     document.getElementById('selectionTranslationEnabled').checked = true;
+    document.getElementById('pageTranslationEnabled').checked = true;
     setRadioValue('translationMode', 'immersion');
     setRadioValue('bilingualStyle', 'below');
     colorPicker.value = '#2563eb';
@@ -1053,6 +1498,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   try {
     await loadData();
+    const initialSection = location.hash.slice(1);
+    if (isAvailableSection(initialSection)) {
+      activateSection(initialSection);
+    } else if (initialSection === 'rewards' || initialSection === 'purchase') {
+      activateSection('engines');
+      history.replaceState(null, '', '#engines');
+    }
   } catch (error) {
     console.error('Options: 初始化失败', error);
     const container = document.getElementById('engineConfigs');

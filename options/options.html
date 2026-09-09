@@ -39,6 +39,28 @@
             <span data-i18n="navApiKeys">模型配置</span>
           </button>
         </li>
+        <li id="purchaseNavItem" class="hidden">
+          <button class="nav-item" type="button" data-section="purchase" aria-controls="section-purchase">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h16v11H4z"></path>
+                <path d="M4 10h16M8 15h3"></path>
+              </svg>
+            </span>
+            <span data-i18n="navPurchase">永久买断</span>
+          </button>
+        </li>
+        <li id="rewardNavItem" class="hidden">
+          <button class="nav-item" type="button" data-section="rewards" aria-controls="section-rewards">
+            <span class="nav-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="m10 8 6 4-6 4z"></path>
+              </svg>
+            </span>
+            <span data-i18n="navRewards">积分与广告</span>
+          </button>
+        </li>
         <li>
           <button class="nav-item" type="button" data-section="preferences" aria-controls="section-preferences">
             <span class="nav-icon">
@@ -76,6 +98,12 @@
       <section id="section-engines" class="content-section active">
         <h2 data-i18n="apiSectionTitle">API 密钥配置</h2>
         <p class="section-desc" data-i18n="apiSectionDescription">配置内置服务，或添加任意兼容协议的 API。API Key 只保存在本机扩展存储中。</p>
+
+        <div id="modelAccessNotice" class="access-lock-notice hidden" role="status">
+          <strong data-i18n="modelAccessLockedTitle">模型配置暂时锁定</strong>
+          <span data-i18n="modelAccessLockedDescription">体验已结束。已有模型和 API Key 均已保留，解锁永久版后会自动恢复。</span>
+          <button id="goPurchaseBtn" class="btn-link" type="button" data-i18n="goToPurchase">前往永久解锁</button>
+        </div>
 
         <div class="provider-toolbar">
           <button id="addProviderBtn" class="btn-save" type="button" data-i18n="addCustomProvider">＋ 添加自定义模型</button>
@@ -140,6 +168,122 @@
         </div>
       </section>
 
+      <!-- 永久买断 -->
+      <section id="section-purchase" class="content-section hidden" aria-labelledby="purchaseTitle">
+        <h2 id="purchaseTitle" data-i18n="purchaseTitle">永久解锁</h2>
+        <p class="section-desc" data-i18n="purchaseDescription">一次购买，永久解锁翻译和模型配置功能。</p>
+
+        <div id="purchaseStateCard" class="purchase-hero">
+          <div>
+            <span class="purchase-kicker" data-i18n="lifetimeEdition">永久版</span>
+            <strong id="purchasePrice">价格待配置</strong>
+            <p id="purchaseStateText" data-i18n="purchaseStateTrial">当前为 2 小时全功能体验版</p>
+          </div>
+          <span id="purchaseBadge" class="purchase-badge" data-i18n="notUnlocked">未解锁</span>
+        </div>
+
+        <div class="payment-methods" aria-labelledby="paymentMethodsTitle">
+          <h3 id="paymentMethodsTitle" data-i18n="choosePaymentMethod">选择支付方式</h3>
+          <div class="payment-method-grid">
+            <button class="payment-method wechat" type="button" data-payment-provider="wechat" disabled>
+              <span class="payment-mark">微</span>
+              <span><strong data-i18n="wechatPay">微信支付</strong><small data-i18n="wechatPayHint">通过微信扫码完成支付</small></span>
+            </button>
+            <button class="payment-method alipay" type="button" data-payment-provider="alipay" disabled>
+              <span class="payment-mark">支</span>
+              <span><strong data-i18n="alipay">支付宝</strong><small data-i18n="alipayHint">跳转支付宝收银台</small></span>
+            </button>
+            <button class="payment-method paypal" type="button" data-payment-provider="paypal" disabled>
+              <span class="payment-mark">P</span>
+              <span><strong>PayPal</strong><small data-i18n="paypalHint">使用 PayPal 账户或银行卡</small></span>
+            </button>
+          </div>
+        </div>
+
+        <div id="purchaseStatus" class="purchase-status" role="status" aria-live="polite"></div>
+
+        <form id="licenseActivationForm" class="license-activation">
+          <div>
+            <h3 data-i18n="activateLicenseTitle">已获得授权码？</h3>
+            <p data-i18n="activateLicenseDescription">支付成功后，输入收银台提供的授权码完成永久解锁。</p>
+          </div>
+          <div class="license-activation-row">
+            <input id="licenseKeyInput" type="text" maxlength="500" autocomplete="off" placeholder="XXXX-XXXX-XXXX" data-i18n-placeholder="licenseKeyPlaceholder" required disabled>
+            <button id="activateLicenseBtn" class="btn-save" type="submit" data-i18n="activateLicense" disabled>激活永久版</button>
+          </div>
+        </form>
+
+        <div class="purchase-notes">
+          <h3 data-i18n="purchaseNotesTitle">购买说明</h3>
+          <ul>
+            <li data-i18n="purchaseNoteOne">买断仅解锁扩展功能，翻译模型的 API 费用仍由用户自行承担。</li>
+            <li data-i18n="purchaseNoteTwo">支付密钥和商户私钥只能保存在支付后台，不会写入扩展。</li>
+            <li data-i18n="purchaseNoteThree">更换或重装浏览器时，可使用原授权码重新激活，具体设备规则由支付后台控制。</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- 积分与广告（业务保留，默认隐藏） -->
+      <section id="section-rewards" class="content-section hidden" aria-labelledby="rewardCenterTitle">
+        <h2 id="rewardCenterTitle" data-i18n="rewardCenterTitle">积分与广告</h2>
+        <p class="section-desc" data-i18n="rewardCenterDescription">在这里查看使用时长、管理积分并主动观看激励广告。</p>
+
+        <div class="reward-overview">
+          <article id="rewardAccessCard" class="reward-summary-card reward-time-card">
+            <span data-i18n="remainingAccessTime">剩余使用时长</span>
+            <strong id="rewardAccessTime">02:00:00</strong>
+            <small id="rewardAccessState">体验未开始</small>
+          </article>
+          <article class="reward-summary-card">
+            <span data-i18n="availablePoints">可用积分</span>
+            <strong id="rewardPointBalance">0</strong>
+            <small id="rewardPointExpiry">暂无可用积分</small>
+          </article>
+          <article class="reward-summary-card">
+            <span data-i18n="todayRewardCount">今日广告奖励</span>
+            <strong id="rewardDailyCount">0 / 6</strong>
+            <small data-i18n="dailyRewardHint">每天最多领取 6 个积分</small>
+          </article>
+        </div>
+
+        <div class="reward-actions-grid">
+          <article class="reward-action-card">
+            <div class="reward-action-icon point">＋30</div>
+            <div>
+              <h3 data-i18n="redeemPointTitle">兑换使用时长</h3>
+              <p data-i18n="redeemPointDescription">使用 1 积分增加 30 分钟，优先扣除最早到期的积分。</p>
+            </div>
+            <button id="rewardRedeemBtn" class="btn-save" type="button" data-i18n="redeemPoint">使用 1 积分</button>
+          </article>
+
+          <article class="reward-action-card">
+            <div class="reward-action-icon video">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                <path d="m10 9 5 3-5 3z"></path>
+              </svg>
+            </div>
+            <div>
+              <h3 data-i18n="watchAdTitle">观看激励广告</h3>
+              <p data-i18n="watchAdDescription">完整观看一条广告获得 1 积分，每个积分独立有效 5 天。</p>
+            </div>
+            <button id="rewardWatchAdBtn" class="btn-reward-ad" type="button" data-i18n="watchAdReward">观看广告并领取积分</button>
+          </article>
+        </div>
+
+        <div id="rewardCenterStatus" class="reward-center-status" role="status" aria-live="polite"></div>
+
+        <div class="reward-rules">
+          <h3 data-i18n="rewardRulesTitle">积分规则</h3>
+          <ul>
+            <li data-i18n="rewardRuleOne">每完整观看一条广告获得 1 积分。</li>
+            <li data-i18n="rewardRuleTwo">每个积分从领取成功起独立有效 5 天。</li>
+            <li data-i18n="rewardRuleThree">每个积分可兑换 30 分钟使用时长，过期自动失效。</li>
+            <li data-i18n="rewardRuleFour">广告为自愿观看；未完整观看不会发放积分。</li>
+          </ul>
+        </div>
+      </section>
+
       <!-- 偏好设置 -->
       <section id="section-preferences" class="content-section" aria-labelledby="preferencesTitle">
         <h2 id="preferencesTitle" data-i18n="preferencesTitle">偏好设置</h2>
@@ -174,6 +318,16 @@
                   <select id="defaultTargetLang" class="pref-select"></select>
                 </label>
               </div>
+              <label class="pref-toggle-row" for="pageTranslationEnabled">
+                <span class="pref-toggle-copy">
+                  <strong data-i18n="pageTranslation">整页翻译</strong>
+                  <small id="pageTranslationHint" data-i18n="pageTranslationHint">控制自动和手动整页翻译；关闭后恢复原文，不影响划词翻译。</small>
+                </span>
+                <span class="pref-switch">
+                  <input id="pageTranslationEnabled" type="checkbox" role="switch" aria-describedby="pageTranslationHint">
+                  <span class="pref-switch-track" aria-hidden="true"></span>
+                </span>
+              </label>
               <label class="pref-toggle-row" for="selectionTranslationEnabled">
                 <span class="pref-toggle-copy">
                   <strong data-i18n="selectionTranslation">划词翻译</strong>
@@ -298,7 +452,7 @@
               </defs>
             </svg>
           </div>
-          <h3>v1.0.0</h3>
+          <h3>v1.1.0</h3>
           <p data-i18n="aboutDescription">一款强大的浏览器 AI 翻译插件，支持多种主流 AI 引擎，提供双语对照和沉浸式翻译体验。</p>
           <ul class="feature-list">
             <li><svg class="feature-check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.5 2.5L16 9"></path></svg><span data-i18n="featureProviders">支持内置厂商与用户自定义 API 服务</span></li>

@@ -18,9 +18,13 @@
 
   // ============ 配置 ============
   const CONFIG = {
-    BATCH_SIZE: 25,           // 每批翻译的文本块数
+    BATCH_SIZE: 8,            // 每批短文本的最大数量
+    MAX_BATCH_TEXT_LENGTH: 2400, // 每批短文本的总字符上限
+    LONG_TEXT_THRESHOLD: 600, // 长正文独立请求，优先返回
     CONCURRENT_BATCHES: 3,    // 并发批次数
-    INTER_CHUNK_DELAY: 50,    // 批次块间延迟(ms)
+    INTER_BATCH_DELAY: 50,    // 同一并发任务的批次间延迟(ms)
+    REQUEST_TIMEOUT_MS: 65000, // 后台单批 60 秒上限外，再预留消息传输时间
+    SELECTION_REQUEST_TIMEOUT_MS: 30000, // 后台划词 25 秒上限外的兜底
     DEBOUNCE_DELAY: 50,       // DOM 变化防抖延迟
     SCROLL_DEBOUNCE_DELAY: 250, // 滚动后延迟翻译(ms)
     SELECTION_DEBOUNCE_DELAY: 80, // 划词选区稳定延迟(ms)
@@ -53,6 +57,7 @@
   // ============ 状态管理 ============
   let state = {
     enabled: true,
+    pageTranslationEnabled: true,
     mode: 'immersion',       // 'bilingual' | 'immersion'
     engine: 'deepseek',
     activeProviderConfigured: false,
@@ -62,6 +67,7 @@
     bilingualStyle: 'below', // 'below' | 'side'
     translationColor: '#2563eb',
     isTranslating: false,
+    translationError: '',
     translatedNodes: new WeakSet(),
     translationCache: new Map(), // 原文 → 译文 临时缓存（页面离开自动销毁）
     observer: null,
@@ -73,10 +79,13 @@
     viewportScrollTimer: null,
     viewportListenersActive: false,
     translationRunId: 0,
+    translationMessageId: 0,
+    pageAbortController: null,
     autoTranslateTimer: null,
     autoTranslationStarted: false,
     selectionTimer: null,
     selectionRequestId: 0,
+    selectionAbortController: null,
     isPointerSelecting: false,
     activeSelectionText: ''
   };
@@ -127,7 +136,19 @@
   async function handleMessage(message, sender) {
     switch (message.type) {
       case 'startTranslation':
-        await startTranslation(message.options);
+        if (!state.pageTranslationEnabled) {
+          return { success: false, error: '整页翻译已关闭，请先打开整页翻译开关' };
+        }
+        // 这里只确认命令已接受，完成状态由 getStatus 获取，避免消息等待整页翻译。
+        startTranslation(message.options).catch(err => {
+          state.isTranslating = false;
+          state.translationError = '无法启动翻译，请刷新页面后重试';
+          disableViewportTranslation();
+          hideProgress();
+          updateToolbarState();
+          syncActionStatus('error');
+          console.error('AI Translate: 无法启动翻译', err);
+        });
         return { success: true };
 
       case 'stopTranslation':
@@ -140,22 +161,32 @@
         return { success: true };
 
       case 'changeMode':
+        if (!state.pageTranslationEnabled) {
+          return { success: false, error: '整页翻译已关闭，请先打开整页翻译开关' };
+        }
         if (state.isTranslating) return { success: false, error: '翻译进行中，请稍后再试' };
         state.mode = message.mode;
         restorePage();
         await startTranslation();
         return { success: true };
 
-      case 'updateSettings':
-        Object.assign(state, message.settings);
+      case 'updateSettings': {
+        const { pageTranslationEnabled, ...otherSettings } = message.settings || {};
+        Object.assign(state, otherSettings);
+        if (typeof pageTranslationEnabled === 'boolean') {
+          setPageTranslationEnabled(pageTranslationEnabled);
+        }
         return { success: true };
+      }
 
       case 'getStatus':
         return {
           enabled: state.enabled,
+          pageTranslationEnabled: state.pageTranslationEnabled,
           mode: state.mode,
           isTranslating: state.isTranslating,
-          translatedCount: state.translatedCount || 0
+          translatedCount: state.translatedCount || 0,
+          translationError: state.translationError
         };
 
       case 'translateSelection':
@@ -170,6 +201,10 @@
   // ============ 翻译流程 ============
   async function startTranslation(options = {}) {
     const silent = options.silent === true;
+    if (!state.pageTranslationEnabled) {
+      if (!silent) showToast('整页翻译已关闭，请先打开整页翻译开关');
+      return;
+    }
     applyTranslationOptions(options);
     state.enabled = true;
     state.viewportTranslationEnabled = true;
@@ -180,14 +215,20 @@
       return;
     }
 
+    clearTimeout(state.viewportScrollTimer);
+    state.pendingViewportTranslation = false;
     state.isTranslating = true;
+    state.translationError = '';
     state._abortTranslation = false;
+    state._accessExpiredNotified = false;
     const runId = ++state.translationRunId;
+    const pageController = new AbortController();
+    state.pageAbortController = pageController;
     let failed = false;
+    let stopRemainingBatches = false;
 
     // 更新工具栏状态
     updateToolbarState();
-    syncActionStatus('translating');
 
     // 显示进度
     if (!silent) {
@@ -210,7 +251,6 @@
       );
 
       if (toTranslate.length === 0) {
-        syncActionStatus((state.translatedCount || 0) > 0 ? 'translated' : 'ready');
         if (!silent) {
           showToast('当前窗口已翻译完成 ✓');
         }
@@ -221,70 +261,97 @@
       let translatedCount = 0;
 
       // 先应用缓存中的翻译（切换模式时无需重新请求 API）
-      const uncached = [];
+      const uncachedByText = new Map();
       for (const item of toTranslate) {
         if (isTranslationStopped(runId)) {
           return;
         }
 
         const cached = state.translationCache.get(item.text);
-        if (cached !== undefined && cached !== item.text) {
-          if (applyTranslation(item, cached)) {
+        if (cached !== undefined) {
+          // 原样返回也是有效结果，不再重复请求无需翻译的文本。
+          if (cached !== item.text && applyTranslation(item, cached)) {
             state.translatedNodes.add(item.node);
             translatedCount++;
             state.translatedCount = baseTranslatedCount + translatedCount;
           }
         } else {
-          uncached.push(item);
+          const items = uncachedByText.get(item.text) || [];
+          items.push(item);
+          uncachedByText.set(item.text, items);
         }
       }
+
+      // 相同原文只提交一次，返回后应用到各个对应节点。
+      const uncached = Array.from(uncachedByText.values());
 
       // 如果全部命中缓存，直接完成
       if (uncached.length === 0) {
         state.translatedCount = baseTranslatedCount + translatedCount;
-        syncActionStatus('translated');
         if (!silent) {
           showToast(`当前窗口翻译完成！已翻译 ${translatedCount} 段（缓存）✓`);
         }
         return;
       }
 
-      // 分批翻译未缓存的文本
-      const batches = [];
-      for (let i = 0; i < uncached.length; i += CONFIG.BATCH_SIZE) {
-        batches.push(uncached.slice(i, i + CONFIG.BATCH_SIZE));
-      }
+      // 正文优先且长段独立请求，避免与导航标签混在一起等待或触发整批回退。
+      const batches = buildTranslationBatches(uncached);
 
-      // 分块并发处理批次
-      for (let chunkStart = 0; chunkStart < batches.length; chunkStart += CONFIG.CONCURRENT_BATCHES) {
-        const chunk = batches.slice(chunkStart, chunkStart + CONFIG.CONCURRENT_BATCHES);
+      // 只有真正需要调用模型时才显示翻译动画，本地扫描和缓存命中不显示。
+      syncActionStatus('translating');
 
-        const chunkPromises = chunk.map(async (batch, chunkIdx) => {
-          const texts = batch.map(item => item.text);
+      // 每个并发任务完成后立即领取下一批，不被同组最慢的请求阻塞。
+      let nextBatch = 0;
+      let completedBatches = 0;
+      const processBatches = async () => {
+        while (nextBatch < batches.length) {
+          if (isTranslationStopped(runId) || stopRemainingBatches) return;
+          const batch = batches[nextBatch++];
+          const texts = batch.map(items => items[0].text);
 
           try {
-            const response = await chrome.runtime.sendMessage({
+            const response = await sendTranslationRequest({
               type: 'translateBatch',
               texts: texts,
               engineId: state.engine,
               targetLang: state.targetLang,
               sourceLang: state.sourceLang
-            });
+            }, { signal: pageController.signal });
+
+            if (response?.error) {
+              const error = new Error(response.error);
+              error.code = response.code;
+              throw error;
+            }
 
             if (isTranslationStopped(runId)) {
               return false;
             }
 
-            if (response?.translations) {
-              for (let j = 0; j < batch.length; j++) {
-                if (isTranslationStopped(runId)) {
-                  return false;
-                }
+            if (!Array.isArray(response?.translations) ||
+                response.translations.length !== batch.length) {
+              const error = new Error('翻译服务返回的结果不完整，已保留原文');
+              error.code = 'TRANSLATION_INVALID_RESULT';
+              throw error;
+            }
 
-                const item = batch[j];
-                const translation = response.translations[j];
-                if (translation && translation !== item.text) {
-                  state.translationCache.set(item.text, translation);
+            for (let j = 0; j < batch.length; j++) {
+              if (isTranslationStopped(runId)) {
+                return false;
+              }
+
+              const items = batch[j];
+              const text = items[0].text;
+              const result = response.translations[j];
+              if (typeof result !== 'string' || !result.trim()) {
+                failed = true;
+                state.translationError ||= '部分文本未返回有效译文，已保留原文；可手动重试或检查模型';
+                continue;
+              }
+              const translation = result.trim();
+              state.translationCache.set(text, translation);
+              if (translation !== text) {
+                for (const item of items) {
                   if (applyTranslation(item, translation)) {
                     state.translatedNodes.add(item.node);
                     translatedCount++;
@@ -293,40 +360,50 @@
                 }
               }
             }
-            return true;
           } catch (err) {
-            if (isExtensionContextInvalidated(err)) {
+            if (isTranslationStopped(runId)) return false;
+            if (isExtensionContextInvalidated(err) && err.code !== 'TRANSLATION_CHANNEL_CLOSED') {
               state._abortTranslation = true;
               return false;
             }
+            failed = true;
+            state.translationError = typeof err.code === 'string' && err.code.startsWith('TRANSLATION_')
+              ? err.message
+              : '翻译请求失败，已停止后续批次；请检查模型和服务配置后重试';
+            // 内容或格式异常只影响本批；连接、鉴权、超时等请求错误才停止后续批次。
+            if (!['TRANSLATION_INVALID_RESULT', 'TRANSLATION_TRUNCATED'].includes(err.code)) {
+              stopRemainingBatches = true;
+            }
+            if (err.code === 'ACCESS_EXPIRED') {
+              state._abortTranslation = true;
+              state.access = { ...(state.access || {}), status: 'expired', configurationLocked: true };
+              if (!state._accessExpiredNotified) {
+                state._accessExpiredNotified = true;
+                showToast('体验已结束，请点击扩展图标获取或使用积分');
+              }
+              return false;
+            }
             console.error('AI Translate: 批次翻译失败', err);
-            return false;
+          } finally {
+            completedBatches++;
+            if (!silent && !isTranslationStopped(runId)) {
+              const progress = Math.round(completedBatches / batches.length * 100);
+              showProgress(`当前窗口翻译中... ${progress}% (${translatedCount}/${toTranslate.length})`);
+            }
           }
-        });
-
-        await Promise.all(chunkPromises);
-
-        // 检查是否被中止
-        if (isTranslationStopped(runId)) {
-          return;
+          if (nextBatch < batches.length && !stopRemainingBatches && !isTranslationStopped(runId)) {
+            await sleep(CONFIG.INTER_BATCH_DELAY);
+          }
         }
-
-        // 更新进度
-        syncActionStatus('translating');
-        if (!silent) {
-          const progress = Math.round(Math.min((chunkStart + CONFIG.CONCURRENT_BATCHES) / batches.length, 1) * 100);
-          showProgress(`当前窗口翻译中... ${progress}% (${translatedCount}/${toTranslate.length})`);
-        }
-
-        // 块间小延迟避免 API 限频
-        if (chunkStart + CONFIG.CONCURRENT_BATCHES < batches.length) {
-          await sleep(CONFIG.INTER_CHUNK_DELAY);
-        }
-      }
+      };
+      await Promise.all(Array.from(
+        { length: Math.min(CONFIG.CONCURRENT_BATCHES, batches.length) },
+        () => processBatches()
+      ));
+      if (isTranslationStopped(runId) || stopRemainingBatches) return;
 
       state.translatedCount = baseTranslatedCount + translatedCount;
-      syncActionStatus('translated');
-      if (!silent) {
+      if (!silent && !failed) {
         showToast(`当前窗口翻译完成！已翻译 ${translatedCount} 段 ✓`);
       }
     } catch (err) {
@@ -339,14 +416,20 @@
       }
       if (!isTranslationStopped(runId)) {
         failed = true;
-        syncActionStatus('error');
+        state.translationError = '翻译处理失败，已保留原文和已有译文，请手动重试';
       }
     } finally {
       if (runId === state.translationRunId) {
+        state.pageAbortController = null;
         state.isTranslating = false;
         hideProgress();
         updateToolbarState();
-        if (!failed) {
+        if (failed) {
+          // 出错后停止监听触发的重试，避免持续消耗 Token。
+          disableViewportTranslation();
+          syncActionStatus('error');
+          showToast(state.translationError || '部分翻译失败，已保留原文，请手动重试');
+        } else {
           syncActionStatus((state.translatedCount || 0) > 0 ? 'translated' : 'ready');
         }
       }
@@ -363,8 +446,11 @@
 
   function stopTranslation(showNotice = true) {
     state.translationRunId++;
+    state.pageAbortController?.abort();
+    state.pageAbortController = null;
     state._abortTranslation = true;
     state.isTranslating = false;
+    state.translationError = '';
     state.enabled = false;
     state.autoTranslationStarted = true;
     clearTimeout(state.autoTranslateTimer);
@@ -383,12 +469,16 @@
   }
 
   function syncActionStatus(status) {
-    chrome.runtime.sendMessage({
-      type: 'updateActionStatus',
-      status,
-      translatedCount: state.translatedCount || 0,
-      isTranslating: state.isTranslating
-    }).catch(() => {});
+    try {
+      chrome.runtime.sendMessage({
+        type: 'updateActionStatus',
+        status,
+        translatedCount: state.translatedCount || 0,
+        isTranslating: state.isTranslating
+      }).catch(() => {});
+    } catch {
+      // 重载扩展后旧页面上下文可能已失效，不能阻止本地错误提示和状态清理。
+    }
   }
 
   function scheduleAutoTranslate() {
@@ -406,7 +496,9 @@
   }
 
   function shouldAutoTranslatePage() {
+    if (!state.pageTranslationEnabled) return false;
     if (state.enabled === false) return false;
+    if (state.access?.status === 'expired') return false;
     if (!hasApiKeyForCurrentEngine()) return false;
 
     const sample = getPageTextSample();
@@ -498,6 +590,41 @@
     return text.match(pattern)?.length || 0;
   }
 
+  function buildTranslationBatches(groups) {
+    const prioritized = groups.map(items => ({ items, priority: getTranslationPriority(items) }))
+      .sort((left, right) => left.priority - right.priority);
+    const batches = [];
+    let batch = [];
+    let textLength = 0;
+
+    for (const { items } of prioritized) {
+      const length = items[0].text.length;
+      if (length >= CONFIG.LONG_TEXT_THRESHOLD) {
+        if (batch.length > 0) batches.push(batch);
+        batch = [];
+        textLength = 0;
+        batches.push([items]);
+        continue;
+      }
+      if (batch.length >= CONFIG.BATCH_SIZE || textLength + length > CONFIG.MAX_BATCH_TEXT_LENGTH) {
+        batches.push(batch);
+        batch = [];
+        textLength = 0;
+      }
+      batch.push(items);
+      textLength += length;
+    }
+    if (batch.length > 0) batches.push(batch);
+    return batches;
+  }
+
+  function getTranslationPriority(items) {
+    if (items[0].text.length >= CONFIG.LONG_TEXT_THRESHOLD) return 0;
+    if (items.some(item => item.node.parentElement?.closest('h1, h2, h3'))) return 1;
+    if (items.some(item => item.node.parentElement?.closest('article, main, [role="main"], blockquote, p'))) return 2;
+    return 3;
+  }
+
   // ============ 文本节点收集 ============
   function collectTextNodes(root, options = {}) {
     const visibleOnly = options.visibleOnly === true;
@@ -552,12 +679,28 @@
 
     if (!parent || !parent.isConnected || !node.isConnected) return false;
     if (isTextNodeAlreadyTranslated(node)) return false;
+    // 自动整页翻译不能替换用户正在划选或查看译文的原文，否则选区会消失。
+    if ((state.isPointerSelecting || state.activeSelectionText) && isNodeInSelection(node)) return false;
 
     if (state.mode === 'bilingual') {
       return applyBilingual(node, parent, originalText, translation);
     } else {
       return applyImmersion(node, originalText, translation);
     }
+  }
+
+  function isNodeInSelection(node) {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) return false;
+    try {
+      for (let index = 0; index < selection.rangeCount; index++) {
+        if (selection.getRangeAt(index).intersectsNode(node)) return true;
+      }
+    } catch {
+      // 选区或节点刚被网页移除时交给下一轮扫描。
+      return true;
+    }
+    return false;
   }
 
   function applyBilingual(node, parent, originalText, translation) {
@@ -592,7 +735,7 @@
   }
 
   // ============ 恢复页面 ============
-  function restorePage() {
+  function restorePage(showNotice = true) {
     stopTranslation(false);
 
     // 恢复双语元素
@@ -636,7 +779,7 @@
     updateToolbarState();
     hideProgress();
     syncActionStatus('ready');
-    showToast('已恢复原始 ✓');
+    if (showNotice) showToast('已恢复原始 ✓');
   }
 
   // 检查已存在的翻译
@@ -649,43 +792,67 @@
   }
 
   // ============ 单段文本翻译 ============
-  async function requestTranslation(text) {
-    for (let attempt = 1; attempt <= 2; attempt += 1) {
+  async function sendTranslationRequest(message, { signal, timeoutMs = CONFIG.REQUEST_TIMEOUT_MS } = {}) {
+    const cancelledError = () => Object.assign(new Error('翻译已取消'), { code: 'TRANSLATION_CANCELLED' });
+    if (signal?.aborted) throw cancelledError();
+    const requestId = `${Date.now()}-${++state.translationMessageId}`;
+    let timeout;
+    let cancel;
+    const cancelBackgroundRequest = () => {
       try {
-        const response = await chrome.runtime.sendMessage({
-          type: 'translate',
-          text: text
-        });
-
-        if (response?.error) {
-          throw new Error(response.error);
-        }
-
-        const translation = typeof response?.translation === 'string'
-          ? response.translation.trim()
-          : '';
-
-        if (!translation) {
-          throw new Error('翻译服务未返回结果');
-        }
-
-        return translation;
-      } catch (error) {
-        if (attempt < 2 && isRetryableSelectionError(error)) {
-          await new Promise(resolve => setTimeout(resolve, 400));
-          continue;
-        }
-        throw error;
+        chrome.runtime.sendMessage({ type: 'cancelTranslation', requestId }).catch(() => {});
+      } catch {
+        // 扩展已重新加载时无法通知旧后台，页面仍需结束等待。
       }
+    };
+    try {
+      return await new Promise((resolve, reject) => {
+        cancel = () => {
+          cancelBackgroundRequest();
+          reject(cancelledError());
+        };
+        signal?.addEventListener('abort', cancel, { once: true });
+        timeout = setTimeout(() => {
+          cancelBackgroundRequest();
+          reject(Object.assign(new Error('等待翻译后台超时，已停止等待，请稍后重试；若反复出现，请重新加载扩展并刷新网页'), {
+            code: 'TRANSLATION_TIMEOUT'
+          }));
+        }, timeoutMs);
+        chrome.runtime.sendMessage({ ...message, requestId }).then(resolve, reject);
+      });
+    } catch (error) {
+      if (isExtensionContextInvalidated(error) ||
+          /message (?:channel|port) closed|listener indicated an asynchronous response|receiving end does not exist|could not establish connection/i.test(String(error?.message || ''))) {
+        const interrupted = new Error('与翻译后台的连接已中断，未自动重试。请重新加载扩展，再刷新网页一次');
+        interrupted.code = 'TRANSLATION_CHANNEL_CLOSED';
+        throw interrupted;
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+      if (cancel) signal?.removeEventListener('abort', cancel);
     }
-
-    throw new Error('划词翻译请求失败');
   }
 
-  function isRetryableSelectionError(error) {
-    const message = String(error?.message || '');
-    return /API 错误 \((408|425|429|500|502|503|504)\)|网络请求失败|failed to fetch|networkerror|超时|timeout/i
-      .test(message);
+  async function requestTranslation(text, signal) {
+    // 划词只发一次请求；慢响应、限流和网络错误直接展示，避免重复等待。
+    const response = await sendTranslationRequest({
+      type: 'translate',
+      text,
+      selection: true
+    }, { signal, timeoutMs: CONFIG.SELECTION_REQUEST_TIMEOUT_MS });
+
+    if (response?.error) {
+      const error = new Error(response.error);
+      error.code = response.code;
+      throw error;
+    }
+
+    const translation = typeof response?.translation === 'string'
+      ? response.translation.trim()
+      : '';
+    if (!translation) throw new Error('翻译服务未返回结果');
+    return translation;
   }
 
   function isExtensionContextInvalidated(error) {
@@ -697,18 +864,48 @@
     try {
       return await requestTranslation(text);
     } catch (err) {
+      if (err.code === 'ACCESS_EXPIRED') {
+        state.access = { ...(state.access || {}), status: 'expired', configurationLocked: true };
+        showToast('体验已结束，请点击扩展图标获取或使用积分');
+      }
       if (!isExtensionContextInvalidated(err)) {
         console.error('AI Translate: 翻译文本失败', err);
       }
-      return text;
+      throw err;
     }
   }
 
-  // ============ 选中文本翻译 ============
+  // ============ 翻译开关与选中文本翻译 ============
+  function setPageTranslationEnabled(enabled) {
+    if (state.pageTranslationEnabled === enabled) return;
+    state.pageTranslationEnabled = enabled;
+    if (!enabled) {
+      // 停止请求、移除滚动 / DOM 监听并恢复原文；划词翻译设置保持独立。
+      restorePage(false);
+      return;
+    }
+    state.enabled = true;
+    state.autoTranslationStarted = false;
+    scheduleAutoTranslate();
+  }
+
   function handleStorageSettingsChanged(changes, areaName) {
     if (areaName !== 'sync' || !changes.settings) return;
 
-    const enabled = changes.settings.newValue?.selectionTranslationEnabled !== false;
+    const settings = changes.settings.newValue || {};
+    const pageEnabled = settings.pageTranslationEnabled !== false;
+    if (!state.pageTranslationEnabled && pageEnabled) {
+      // 在关闭期间可能更改了翻译设置，重新开启时使用已保存的最新配置。
+      if (['engine', 'sourceLang', 'targetLang'].some(key =>
+        settings[key] !== undefined && settings[key] !== state[key]
+      ) || JSON.stringify(settings.modelSelections || {}) !== JSON.stringify(state.modelSelections || {})) {
+        state.translationCache.clear();
+      }
+      applyTranslationOptions(settings);
+      state.modelSelections = settings.modelSelections || {};
+    }
+    setPageTranslationEnabled(pageEnabled);
+    const enabled = settings.selectionTranslationEnabled !== false;
     state.selectionTranslationEnabled = enabled;
     if (enabled) return;
 
@@ -783,6 +980,9 @@
       return;
     }
 
+    state.selectionAbortController?.abort();
+    const controller = new AbortController();
+    state.selectionAbortController = controller;
     const requestId = ++state.selectionRequestId;
     state.activeSelectionText = snapshot.text;
     showInlinePopup(snapshot.rect, snapshot.text, '翻译中...', { loading: true });
@@ -791,11 +991,11 @@
     try {
       translation = state.translationCache.has(snapshot.text)
         ? state.translationCache.get(snapshot.text)
-        : await requestTranslation(snapshot.text);
+        : await requestTranslation(snapshot.text, controller.signal);
     } catch (error) {
       if (requestId !== state.selectionRequestId) return;
 
-      if (isExtensionContextInvalidated(error)) {
+      if (isExtensionContextInvalidated(error) && error.code !== 'TRANSLATION_CHANNEL_CLOSED') {
         hideInlinePopup();
         return;
       }
@@ -814,6 +1014,10 @@
         { error: true }
       );
       return;
+    } finally {
+      if (state.selectionAbortController === controller) {
+        state.selectionAbortController = null;
+      }
     }
 
     if (requestId !== state.selectionRequestId) return;
@@ -842,6 +1046,9 @@
       .replace(/\s+/g, ' ')
       .trim();
 
+    if (error?.code === 'TRANSLATION_TIMEOUT') {
+      return `翻译超时：${message}`;
+    }
     if (/401|403|API[ -]?Key|鉴权|权限/i.test(message)) {
       return '翻译失败：请检查 API Key 或服务权限';
     }
@@ -943,13 +1150,20 @@
   }
 
   function hideInlinePopup() {
+    const hadActiveSelection = Boolean(state.activeSelectionText);
     clearTimeout(state.selectionTimer);
     state.selectionRequestId++;
+    state.selectionAbortController?.abort();
+    state.selectionAbortController = null;
     state.activeSelectionText = '';
 
     const popup = document.querySelector('.ai-translate-inline-popup');
     if (popup) {
       popup.style.display = 'none';
+    }
+    if (hadActiveSelection && state.viewportTranslationEnabled) {
+      // 选区关闭后用已返回的缓存补上暂缓替换的正文。
+      scheduleViewportTranslation();
     }
   }
 
@@ -1388,12 +1602,15 @@
   }
 
   function isExtensionMutation(mutation) {
-    const nodes = [
-      mutation.target,
-      ...mutation.addedNodes,
-      ...mutation.removedNodes
-    ];
-    return nodes.every(isExtensionOwnedNode);
+    if (isExtensionOwnedNode(mutation.target)) return true;
+    if (mutation.type !== 'childList') return false;
+
+    // 插入译文时 target 是网页原有父节点，应检查实际增删节点。
+    // 沉浸式替换移除的原文节点已被记录，不能把它当成页面新增内容。
+    const nodes = [...mutation.addedNodes, ...mutation.removedNodes];
+    return nodes.length > 0 && nodes.every(node =>
+      isExtensionOwnedNode(node) || state.translatedNodes.has(node)
+    );
   }
 
   function isExtensionOwnedNode(node) {

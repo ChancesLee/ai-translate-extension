@@ -17,6 +17,10 @@ const POPUP_I18N = {
     translationEngine: '翻译引擎',
     modelVersion: '模型版本',
     translationMode: '翻译模式',
+    pageTranslation: '整页翻译',
+    pageTranslationHint: '关闭后恢复原文，不影响划词翻译。',
+    pageTranslationOff: '整页翻译已关闭',
+    pageTranslationSaveFailed: '保存整页翻译开关失败，请重试',
     bilingualMode: '双语对照',
     immersionMode: '沉浸式',
     startTranslation: '开始翻译',
@@ -38,7 +42,20 @@ const POPUP_I18N = {
     translationStopped: '已停止翻译',
     stopFailed: '停止失败',
     originalRestored: '已恢复原始',
-    restoreFailed: '恢复失败'
+    restoreFailed: '恢复失败',
+    fullAccess: '全功能使用时长',
+    trialNotStarted: '体验未开始',
+    trialActive: '体验中',
+    lifetimeActive: '永久版',
+    lifetimeTime: '永久',
+    accessExpired: '已锁定',
+    trialStartsOnFirstTranslation: '首次翻译后开始 2 小时体验计时',
+    accessActiveHint: '到期前可使用全部翻译和模型配置功能',
+    lifetimeActiveHint: '已解锁全部翻译和模型配置功能',
+    accessExpiredHint: '模型与 API Key 已保留，解锁永久版后继续使用',
+    openPurchaseCenter: '永久解锁',
+    trialExpiredStatus: '体验已结束，请解锁永久版继续',
+    trialStarting: '正在启动 2 小时体验...'
   },
   en: {
     documentTitle: 'AI Translator',
@@ -54,6 +71,10 @@ const POPUP_I18N = {
     translationEngine: 'Translation Provider',
     modelVersion: 'Model Version',
     translationMode: 'Translation Mode',
+    pageTranslation: 'Page translation',
+    pageTranslationHint: 'Turn off to restore the page. Selection translation stays available.',
+    pageTranslationOff: 'Page translation is off',
+    pageTranslationSaveFailed: 'Could not save the page translation setting. Please try again.',
     bilingualMode: 'Bilingual',
     immersionMode: 'Immersive',
     startTranslation: 'Translate Page',
@@ -75,7 +96,20 @@ const POPUP_I18N = {
     translationStopped: 'Translation stopped',
     stopFailed: 'Failed to stop translation',
     originalRestored: 'Original content restored',
-    restoreFailed: 'Failed to restore original content'
+    restoreFailed: 'Failed to restore original content',
+    fullAccess: 'Full-access time',
+    trialNotStarted: 'Trial not started',
+    trialActive: 'Trial active',
+    lifetimeActive: 'Lifetime',
+    lifetimeTime: 'Lifetime',
+    accessExpired: 'Locked',
+    trialStartsOnFirstTranslation: 'Your 2-hour trial starts with the first translation',
+    accessActiveHint: 'All translation and model settings remain available until expiry',
+    lifetimeActiveHint: 'All translation and model configuration features are permanently unlocked',
+    accessExpiredHint: 'Models and API keys are preserved. Unlock lifetime access to continue',
+    openPurchaseCenter: 'Unlock Lifetime Access',
+    trialExpiredStatus: 'Trial ended. Unlock lifetime access to continue',
+    trialStarting: 'Starting your 2-hour trial...'
   }
 };
 
@@ -85,6 +119,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const targetLangSelect = document.getElementById('targetLang');
   const engineList = document.getElementById('engineList');
   const modelSelect = document.getElementById('modelSelect');
+  const pageTranslationToggle = document.getElementById('pageTranslationEnabled');
   const translateBtn = document.getElementById('translateBtn');
   const stopBtn = document.getElementById('stopBtn');
   const restoreBtn = document.getElementById('restoreBtn');
@@ -98,6 +133,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const goSettingsBtn = document.getElementById('goSettingsBtn');
   const settingsBtn = document.getElementById('settingsBtn');
   const translateBtnLabel = document.getElementById('translateBtnLabel');
+  const accessCard = document.getElementById('accessCard');
+  const accessTime = document.getElementById('accessTime');
+  const accessBadge = document.getElementById('accessBadge');
+  const accessHint = document.getElementById('accessHint');
+  const openPurchaseCenterBtn = document.getElementById('openPurchaseCenterBtn');
 
   // ============ 状态 ============
   let settings = {};
@@ -105,6 +145,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let uiLanguage = 'zh-CN';
   let isTranslating = false;
   let statusPollTimer = null;
+  let accessTimer = null;
   let translationRequestId = 0;
 
   function t(key, replacements = {}) {
@@ -136,6 +177,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       uiLanguage = settings.uiLanguage === 'en' ? 'en' : 'zh-CN';
       applyTranslations();
+      pageTranslationToggle.checked = settings.pageTranslationEnabled !== false;
+      pageTranslationToggle.disabled = false;
+      renderAccessStatus();
+      startAccessTimer();
 
       // 获取引擎信息
       const engineRes = await chrome.runtime.sendMessage({ type: 'getEngineInfo' });
@@ -230,6 +275,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 绑定点击事件
     engineList.querySelectorAll('.engine-item').forEach(item => {
       item.addEventListener('click', async () => {
+        if (isAccessExpired()) return;
         const engineId = item.dataset.engine;
         settings.engine = engineId;
         const response = await chrome.runtime.sendMessage({
@@ -242,6 +288,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         checkApiKey();
       });
     });
+    applyAccessControls();
   }
 
   // ============ 渲染模型下拉 ============
@@ -260,10 +307,97 @@ document.addEventListener('DOMContentLoaded', async () => {
       option.selected = model === selectedModel;
       modelSelect.append(option);
     });
+    modelSelect.disabled = isAccessExpired();
+    document.getElementById('modelSection')?.classList.toggle('locked', isAccessExpired());
+  }
+
+  function isAccessExpired() {
+    return settings.commerce?.accessControlEnabled === true && settings.access?.status === 'expired';
+  }
+
+  function getAccessRemainingSeconds() {
+    const access = settings.access || {};
+    if (access.status === 'lifetime') return 0;
+    if (access.status === 'not_started') return access.remainingSeconds || 2 * 60 * 60;
+    if (access.status !== 'active' || !access.accessUntil) return 0;
+    return Math.max(0, Math.ceil((access.accessUntil - Date.now()) / 1000));
+  }
+
+  function formatDuration(totalSeconds) {
+    const seconds = Math.max(0, Math.floor(totalSeconds));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainder = seconds % 60;
+    return [hours, minutes, remainder].map(value => String(value).padStart(2, '0')).join(':');
+  }
+
+  function renderAccessStatus() {
+    const accessControlEnabled = settings.commerce?.accessControlEnabled === true;
+    accessCard.classList.toggle('hidden', !accessControlEnabled);
+    if (!accessControlEnabled) {
+      applyAccessControls();
+      return;
+    }
+    const access = settings.access || {
+      status: 'not_started',
+      remainingSeconds: 2 * 60 * 60,
+      trialMinutes: 120,
+      rewardMinutes: 30
+    };
+    let remainingSeconds = getAccessRemainingSeconds();
+    const lifetime = access.lifetimeUnlocked === true || access.status === 'lifetime';
+
+    if (!lifetime && access.status === 'active' && remainingSeconds <= 0) {
+      access.status = 'expired';
+      access.configurationLocked = true;
+      access.remainingSeconds = 0;
+      remainingSeconds = 0;
+    }
+
+    const expired = access.status === 'expired';
+    accessCard.classList.toggle('expired', expired);
+    accessCard.classList.toggle('lifetime', lifetime);
+    accessTime.textContent = lifetime ? t('lifetimeTime') : formatDuration(remainingSeconds);
+    accessBadge.textContent = lifetime
+      ? t('lifetimeActive')
+      : (access.status === 'not_started'
+      ? t('trialNotStarted')
+      : (expired ? t('accessExpired') : t('trialActive')));
+    accessHint.textContent = lifetime
+      ? t('lifetimeActiveHint')
+      : (access.status === 'not_started'
+      ? t('trialStartsOnFirstTranslation')
+      : (expired ? t('accessExpiredHint') : t('accessActiveHint')));
+    openPurchaseCenterBtn.classList.toggle('hidden', lifetime || settings.commerce?.buyoutEnabled !== true);
+
+    applyAccessControls();
+  }
+
+  function applyAccessControls() {
+    const locked = isAccessExpired();
+    engineList.classList.toggle('locked', locked);
+    modelSelect.disabled = locked;
+    document.getElementById('modelSection')?.classList.toggle('locked', locked);
+    setTranslationControls(isTranslating);
+    if (locked) {
+      apiKeyWarning.classList.add('hidden');
+      updateStatus('error', t('trialExpiredStatus'));
+    }
+  }
+
+  function startAccessTimer() {
+    if (accessTimer) clearInterval(accessTimer);
+    accessTimer = null;
+    if (settings.commerce?.accessControlEnabled !== true) return;
+    accessTimer = setInterval(renderAccessStatus, 1000);
   }
 
   // ============ 检查 API Key ============
   function checkApiKey() {
+    if (isAccessExpired()) {
+      apiKeyWarning.classList.add('hidden');
+      return;
+    }
     const currentEngine = settings.engine;
     const hasKey = isProviderConfigured(currentEngine);
 
@@ -287,22 +421,31 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ============ 检查标签页状态 ============
   async function checkTabStatus() {
+    if (settings.pageTranslationEnabled === false) {
+      setTranslationControls(false);
+      updateStatus('ready', t('pageTranslationOff'));
+      return;
+    }
+    if (isAccessExpired()) return;
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (!tab?.id) return;
 
       const response = await chrome.tabs.sendMessage(tab.id, { type: 'getStatus' });
+      if (settings.pageTranslationEnabled === false) return;
       if (response) {
         setTranslationControls(response.isTranslating);
         if (response.isTranslating) {
           updateStatus('translating', t('translating'));
+        } else if (response.translationError) {
+          updateStatus('error', t('failed', { error: response.translationError }));
         } else if (response.translatedCount > 0) {
           updateStatus('ready', t('translatedCount', { count: response.translatedCount }));
         }
       }
     } catch (err) {
       // 标签页可能无法访问
-      updateStatus('ready', t('idle'));
+      updateStatus('ready', t(settings.pageTranslationEnabled === false ? 'pageTranslationOff' : 'idle'));
     }
   }
 
@@ -315,13 +458,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function setTranslationControls(translating) {
+    translating = Boolean(translating && settings.pageTranslationEnabled !== false);
     isTranslating = translating;
-    translateBtn.disabled = translating;
+    translateBtn.disabled = translating || isAccessExpired() || settings.pageTranslationEnabled === false;
     translateBtn.classList.toggle('translating', translating);
     if (translateBtnLabel) {
-      translateBtnLabel.textContent = translating
-        ? t('translating')
-        : t('startTranslation');
+      translateBtnLabel.textContent = isAccessExpired()
+        ? t('accessExpired')
+        : (settings.pageTranslationEnabled === false
+          ? t('pageTranslationOff')
+          : (translating ? t('translating') : t('startTranslation')));
     }
     stopBtn.classList.toggle('hidden', !translating);
   }
@@ -333,9 +479,51 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // ============ 整页翻译开关 ============
+  function applyPageTranslationState(enabled) {
+    settings.pageTranslationEnabled = enabled;
+    pageTranslationToggle.checked = enabled;
+    if (!enabled) {
+      translationRequestId++;
+      clearStatusPolling();
+    }
+    setTranslationControls(isTranslating);
+    if (!isTranslating) {
+      updateStatus('ready', t(enabled ? 'idle' : 'pageTranslationOff'));
+    }
+  }
+
+  pageTranslationToggle.addEventListener('change', async () => {
+    const enabled = pageTranslationToggle.checked;
+    pageTranslationToggle.disabled = true;
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: 'saveSettings',
+        settings: { pageTranslationEnabled: enabled }
+      });
+      if (response?.success !== true) throw new Error(t('pageTranslationSaveFailed'));
+      settings = response.settings || { ...settings, pageTranslationEnabled: enabled };
+      applyPageTranslationState(settings.pageTranslationEnabled !== false);
+      if (settings.pageTranslationEnabled !== false) await checkTabStatus();
+    } catch (error) {
+      pageTranslationToggle.checked = settings.pageTranslationEnabled !== false;
+      updateStatus('error', t('pageTranslationSaveFailed'));
+    } finally {
+      pageTranslationToggle.disabled = false;
+    }
+  });
+
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName !== 'sync' || !changes.settings) return;
+    const enabled = changes.settings.newValue?.pageTranslationEnabled !== false;
+    if (enabled !== (settings.pageTranslationEnabled !== false)) {
+      applyPageTranslationState(enabled);
+    }
+  });
+
   // ============ 翻译按钮 ============
   translateBtn.addEventListener('click', async () => {
-    if (isTranslating) return;
+    if (isTranslating || settings.pageTranslationEnabled === false) return;
 
     // 检查 API Key
     const currentEngine = settings.engine;
@@ -343,6 +531,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!hasKey) {
       updateStatus('error', t('configureApiKeyFirst'));
       return;
+    }
+
+    if (settings.commerce?.accessControlEnabled === true) {
+      updateStatus('ready', t('trialStarting'));
+      const accessResponse = await chrome.runtime.sendMessage({ type: 'beginAccess' });
+      if (accessResponse?.error) {
+        if (accessResponse.code === 'ACCESS_EXPIRED') {
+          settings.access = { ...(settings.access || {}), status: 'expired', configurationLocked: true };
+          renderAccessStatus();
+        }
+        updateStatus('error', accessResponse.error);
+        return;
+      }
+      settings.access = accessResponse;
+      renderAccessStatus();
     }
 
     try {
@@ -365,7 +568,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       clearStatusPolling();
       const requestId = ++translationRequestId;
 
-      await chrome.tabs.sendMessage(tab.id, {
+      const response = await chrome.tabs.sendMessage(tab.id, {
         type: 'startTranslation',
         options: {
           engine: settings.engine,
@@ -375,6 +578,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           providerConfigured: isProviderConfigured(settings.engine)
         }
       });
+      if (response?.error || response?.success === false) {
+        throw new Error(response.error || t('pageTranslationOff'));
+      }
 
       if (requestId !== translationRequestId) {
         return;
@@ -393,7 +599,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             clearStatusPolling();
             setTranslationControls(false);
 
-            if (res.translatedCount > 0) {
+            if (res.translationError) {
+              updateStatus('error', t('failed', { error: res.translationError }));
+            } else if (res.translatedCount > 0) {
               updateStatus('ready', t('currentWindowTranslatedCount', { count: res.translatedCount }));
             } else {
               updateStatus('ready', t('currentWindowTranslated'));
@@ -496,12 +704,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // ============ 模型选择变化 ============
   modelSelect.addEventListener('change', async () => {
+    if (isAccessExpired()) return;
     const engineId = settings.engine;
     const response = await chrome.runtime.sendMessage({
       type: 'saveSettings',
       settings: { modelSelections: { [engineId]: modelSelect.value } }
     });
     settings = response?.settings || settings;
+  });
+
+  openPurchaseCenterBtn.addEventListener('click', () => {
+    if (settings.commerce?.buyoutEnabled !== true) return;
+    chrome.tabs.create({ url: chrome.runtime.getURL('options/options.html#purchase') });
+  });
+
+  window.addEventListener('unload', () => {
+    if (accessTimer) clearInterval(accessTimer);
   });
 
   // ============ 启动 ============

@@ -95,6 +95,96 @@ body {
   outline-offset: 2px;
 }
 
+/* ========== Access Status ========== */
+.access-card {
+  margin: 12px 20px 2px;
+  padding: 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);
+}
+
+.access-card.expired {
+  border-color: #fecaca;
+  background: linear-gradient(135deg, #fff1f2 0%, #fff7ed 100%);
+}
+
+.access-card.lifetime {
+  border-color: #bbf7d0;
+  background: linear-gradient(135deg, #f0fdf4 0%, #ecfeff 100%);
+}
+
+.access-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.access-eyebrow {
+  display: block;
+  margin-bottom: 2px;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .35px;
+  text-transform: uppercase;
+}
+
+.access-time {
+  display: block;
+  color: #1e3a8a;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.access-card.expired .access-time { color: #be123c; }
+.access-card.lifetime .access-time { color: #15803d; }
+
+.access-badge {
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.access-card.expired .access-badge {
+  background: #ffe4e6;
+  color: #be123c;
+}
+
+.access-card.lifetime .access-badge {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.access-hint {
+  margin: 7px 0 8px;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.btn-access-center {
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 9px;
+  border: 1px solid #93c5fd;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .72);
+  color: #1d4ed8;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.btn-access-center:hover { background: #eff6ff; border-color: #3b82f6; }
+
 /* ========== Form Sections ========== */
 .form-section {
   padding: 12px 20px 4px;
@@ -219,6 +309,93 @@ body {
 
 .engine-item.selected .check-mark {
   opacity: 1;
+}
+
+.engine-list.locked .engine-item {
+  opacity: .58;
+  pointer-events: none;
+}
+
+.form-section.locked .form-select {
+  opacity: .58;
+  cursor: not-allowed;
+}
+
+/* ========== Page Translation Toggle ========== */
+.page-translation-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.page-translation-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.page-translation-copy strong {
+  font-size: 13px;
+}
+
+.page-translation-copy small {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.page-translation-switch {
+  position: relative;
+  flex: 0 0 38px;
+  height: 22px;
+}
+
+.page-translation-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.page-translation-track {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #cbd5e1;
+  pointer-events: none;
+  transition: background 0.15s;
+}
+
+.page-translation-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.page-translation-switch input:checked + .page-translation-track {
+  background: #2563eb;
+}
+
+.page-translation-switch input:checked + .page-translation-track::after {
+  transform: translateX(16px);
+}
+
+.page-translation-switch input:focus-visible + .page-translation-track {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+}
+
+.page-translation-switch input:disabled + .page-translation-track {
+  opacity: 0.5;
 }
 
 /* ========== Mode Toggle ========== */
@@ -483,6 +660,32 @@ body {
     background: rgba(96, 165, 250, 0.12);
     color: #93c5fd;
   }
+
+  .access-card {
+    border-color: #1e3a8a;
+    background: linear-gradient(135deg, #172554 0%, #2e1065 100%);
+  }
+
+  .access-card.expired {
+    border-color: #881337;
+    background: linear-gradient(135deg, #3f1d2b 0%, #431407 100%);
+  }
+
+  .access-card.lifetime {
+    border-color: #166534;
+    background: linear-gradient(135deg, #052e16 0%, #083344 100%);
+  }
+
+  .access-eyebrow,
+  .access-hint { color: #94a3b8; }
+  .access-time { color: #bfdbfe; }
+  .access-card.expired .access-time { color: #fda4af; }
+  .access-card.lifetime .access-time { color: #86efac; }
+  .access-badge { background: #1e3a8a; color: #bfdbfe; }
+  .access-card.expired .access-badge { background: #881337; color: #fecdd3; }
+  .access-card.lifetime .access-badge { background: #14532d; color: #bbf7d0; }
+  .btn-access-center { background: #1e293b; border-color: #1d4ed8; color: #93c5fd; }
+  .btn-access-center:hover { background: #1e3a5f; }
 
   .form-select {
     background-color: #1e293b;

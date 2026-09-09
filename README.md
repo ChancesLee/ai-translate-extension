@@ -13,6 +13,8 @@
 - 🎨 **深色模式** — 自动适配系统深色模式
 - ⌨️ **快捷键** — `Alt+T` 翻译页面 / `Alt+B` 切换模式
 - 🎯 **智能文本识别** — 自动跳过代码块、输入框、隐藏元素
+- ⏱️ **2 小时全功能体验** — 首次翻译开始计时，到期后保留模型与 API Key
+- 🔓 **永久买断** — 2 小时全功能体验后，可通过微信支付、支付宝或 PayPal 永久解锁
 
 ## 📦 安装方法
 
@@ -75,6 +77,8 @@ ai-translate-extension/
 ├── _locales/
 │   └── zh_CN/
 │       └── messages.json   # 中文语言包
+├── reward-page/            # 部署到官网的 Google Rewarded Web 页面
+├── PAYMENT_BACKEND.md      # 买断支付后台接口契约与上线清单
 ├── icons/                  # 扩展图标 (16/32/48/128)
 └── README.md
 ```
@@ -86,6 +90,40 @@ ai-translate-extension/
 - **Content Script** — 页面文本提取与翻译注入
 - **chrome.storage.sync** — 设置云端同步
 - **原生 DOM API** — 零依赖，无需任何前端框架
+
+## 🔓 付费与计时（已停用保留）
+
+当前不限使用时长，翻译和模型配置不受试用到期影响。计时卡片、永久买断、
+广告和积分入口均隐藏，翻译无需启动 `pay-alibaba` 支付后台。
+
+`background/background.js` 中的 `ACCESS_CONTROL_ENABLED`、`BUYOUT_FEATURE_ENABLED`
+和 `REWARD_FEATURE_ENABLED` 均为 `false`。试用、积分、支付和授权代码及旧记录保留；
+停用期间不启动试用、不写入计时记录，也不将设备伪装为已购买永久版。
+
+以后恢复商业化时需明确开启相应开关，并检查原有试用到期时间。当前保留的
+`PAYMENT_API_BASE_URL` 仍是本地沙箱地址，不能直接用于正式收款；上线前需配置
+生产 HTTPS 地址、正式价格及公网异步通知。
+
+模型 API Key 仍需自行配置。调用 DeepSeek、OpenAI、Claude、Gemini 等模型产生的
+API 费用仍由用户自行承担。
+
+## 🎬 Google 激励广告（已停用保留）
+
+积分与广告代码仍保留，但 `REWARD_FEATURE_ENABLED` 默认为 `false`，设置页入口
+已隐藏，后台奖励和兑换接口也会拒绝调用。如果以后重新启用，原有规则为：完整观看
+Google Rewarded Web 广告获得 1 积分；每个积分从领取时起独立有效 5 天，
+兑换时优先使用最早到期的积分，
+每积分增加 30 分钟使用时长。每天最多领取 6 次。
+
+广告页面位于 `reward-page/`，需要部署到你自己控制的 HTTPS 域名，例如：
+
+```text
+https://你的域名/reward/
+```
+
+默认使用 Google 官方测试广告单元，不产生收益。正式上线前请按
+`reward-page/README.md` 替换为自己的 Google Ad Manager 广告单元，并同步配置后台的
+`REWARD_PAGE_URL` 与 `manifest.json` 的 `externally_connectable` 域名。
 
 ## 📝 开发计划
 
