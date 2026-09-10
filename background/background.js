@@ -7,11 +7,13 @@
 import {
   AUTH_TYPES,
   PROTOCOLS,
+  TRANSLATION_PROMPT_VERSION,
   getAllTranslators,
   normalizeProvider,
   translateText,
   translateBatch
 } from '../lib/translators.js';
+import { withTranslationCache, clearTranslationCache } from '../lib/translation-cache.js';
 
 const ACTION_POPUP = 'popup/popup.html';
 const CUSTOM_PROVIDERS_KEY = 'customProviders';
@@ -100,6 +102,7 @@ const DEFAULT_SETTINGS = {
   enabled: true,
   pageTranslationEnabled: true,
   selectionTranslationEnabled: true,
+  commentTranslationEnabled: true,
   uiLanguage: 'zh-CN', // 'zh-CN' | 'en'
   modelSelections: {},
   bilingualStyle: 'below', // 'below' | 'side'
@@ -159,6 +162,8 @@ async function handleMessage(message, sender) {
     }
     case 'getSettings':
       return await getSettings();
+    case 'clearTranslationCache':
+      return await clearTranslationCache();
     case 'saveSettings':
       return await saveSettings(message.settings);
     case 'saveApiKey':
@@ -865,7 +870,15 @@ async function withTranslationActivity(operation) {
   }
 }
 
-async function handleTranslate({ text, engineId, targetLang, sourceLang, selection }, signal) {
+function getTranslationCacheContext(provider, model, target, source, apiKey, input) {
+  // 整体哈希后才保存；更换服务地址、密钥、模型或翻译规则会使用独立缓存。
+  return [
+    TRANSLATION_PROMPT_VERSION, provider.id, provider.protocol, provider.endpoint,
+    provider.authType, apiKey, model, target, source, input
+  ];
+}
+
+async function handleTranslate({ text, engineId, targetLang, sourceLang, selection, bypassCache }, signal) {
   await requireTranslationAccess();
   const settings = await getInternalSettings();
   const engine = engineId || settings.engine;
@@ -880,16 +893,19 @@ async function handleTranslate({ text, engineId, targetLang, sourceLang, selecti
     throw new Error(`未找到翻译服务: ${engine}`);
   }
 
-  const result = await withTranslationActivity(() =>
-    translateText(text, provider, target, source, apiKey, model, {
-      signal,
-      timeoutMs: selection === true ? 25000 : 60000
-    })
-  );
+  const timeoutMs = selection === true ? 25000 : 60000;
+  const result = await withTranslationCache({
+    context: getTranslationCacheContext(provider, model, target, source, apiKey, { text }),
+    signal,
+    timeoutMs,
+    bypassCache: bypassCache === true
+  }, sharedSignal => withTranslationActivity(() =>
+    translateText(text, provider, target, source, apiKey, model, { signal: sharedSignal, timeoutMs })
+  ));
   return { translation: result };
 }
 
-async function handleTranslateBatch({ texts, engineId, targetLang, sourceLang }, signal) {
+async function handleTranslateBatch({ texts, engineId, targetLang, sourceLang, bypassCache }, signal) {
   const settings = await getInternalSettings();
   if (settings.pageTranslationEnabled === false) {
     throw new AppError('PAGE_TRANSLATION_DISABLED', '整页翻译已关闭，请先打开整页翻译开关');
@@ -907,9 +923,13 @@ async function handleTranslateBatch({ texts, engineId, targetLang, sourceLang },
     throw new Error(`未找到翻译服务: ${engine}`);
   }
 
-  const results = await withTranslationActivity(() =>
-    translateBatch(texts, provider, target, source, apiKey, model, { signal })
-  );
+  const results = await withTranslationCache({
+    context: getTranslationCacheContext(provider, model, target, source, apiKey, { texts }),
+    signal,
+    bypassCache: bypassCache === true
+  }, sharedSignal => withTranslationActivity(() =>
+    translateBatch(texts, provider, target, source, apiKey, model, { signal: sharedSignal })
+  ));
   return { translations: results };
 }
 
@@ -945,13 +965,18 @@ async function getInternalSettings() {
   await migrateLegacyApiKeys();
   const data = await chrome.storage.sync.get('settings');
   const storedSettings = data.settings || {};
+  const modelSelections = {
+    ...DEFAULT_SETTINGS.modelSelections,
+    ...(storedSettings.modelSelections || {})
+  };
+  // 官方已停用这两个旧名称；读取旧配置时使用当前 V4 Flash（请求层关闭思考）。
+  if (['deepseek-chat', 'deepseek-reasoner'].includes(modelSelections.deepseek)) {
+    modelSelections.deepseek = 'deepseek-v4-flash';
+  }
   return {
     ...DEFAULT_SETTINGS,
     ...storedSettings,
-    modelSelections: {
-      ...DEFAULT_SETTINGS.modelSelections,
-      ...(storedSettings.modelSelections || {})
-    }
+    modelSelections
   };
 }
 
@@ -965,7 +990,7 @@ async function saveSettings(newSettings = {}) {
   const current = await getInternalSettings();
   const allowedKeys = [
     'engine', 'targetLang', 'sourceLang', 'mode', 'enabled',
-    'pageTranslationEnabled', 'selectionTranslationEnabled', 'uiLanguage', 'modelSelections',
+    'pageTranslationEnabled', 'selectionTranslationEnabled', 'commentTranslationEnabled', 'uiLanguage', 'modelSelections',
     'bilingualStyle', 'fontSize', 'translationColor'
   ];
   const safeSettings = {};
@@ -989,6 +1014,12 @@ async function saveSettings(newSettings = {}) {
     && typeof safeSettings.pageTranslationEnabled !== 'boolean'
   ) {
     return { success: false, error: '整页翻译开关值无效' };
+  }
+  if (
+    safeSettings.commentTranslationEnabled !== undefined
+    && typeof safeSettings.commentTranslationEnabled !== 'boolean'
+  ) {
+    return { success: false, error: '评论翻译开关值无效' };
   }
   if (
     safeSettings.selectionTranslationEnabled !== undefined

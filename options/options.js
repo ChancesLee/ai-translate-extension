@@ -77,7 +77,7 @@ const OPTIONS_I18N = {
     addCustomProvider: '＋ 添加自定义模型',
     addCustomProviderTitle: '添加自定义服务',
     editCustomProviderTitle: '编辑自定义服务',
-    providerEditorHelpPrefix: '填写完整 API Endpoint；路径中可以用 ',
+    providerEditorHelpPrefix: '填写 API 地址；OpenAI 兼容接口也支持以 /v1 等版本路径结尾的 Base URL，自动补全 /chat/completions。路径中可以用 ',
     providerEditorHelpSuffix: ' 代替模型 ID。',
     cancel: '取消',
     providerName: '服务名称',
@@ -86,7 +86,7 @@ const OPTIONS_I18N = {
     authType: '鉴权方式',
     authQueryKey: 'URL 参数 key',
     authNone: '无需鉴权',
-    apiEndpoint: 'API Endpoint',
+    apiEndpoint: 'API 地址（Base URL / 完整 Endpoint）',
     defaultModelId: '默认模型 ID',
     apiKeyOptional: 'API Key（可稍后填写）',
     apiKeyLocalPlaceholder: '不会随 Chrome 账号同步',
@@ -111,8 +111,15 @@ const OPTIONS_I18N = {
     defaultTargetLanguage: '默认目标语言',
     defaultTargetLanguageHint: '与扩展弹窗使用相同的语言列表。',
     selectionTranslation: '划词翻译',
+    commentTranslation: 'X 帖子与评论翻译按钮',
+    commentTranslationHint: '在 X 正文下添加翻译按钮，点击后翻译当前已显示的内容；可独立于整页和划词翻译使用。',
     pageTranslation: '整页翻译',
-    pageTranslationHint: '控制自动和手动整页翻译；关闭后恢复原文，不影响划词翻译。',
+    pageTranslationHint: '开启后会自动翻译外语网页，并在滚动时继续调用模型；关闭后保留划词和 X 翻译按钮。',
+    translationCacheTitle: '译文缓存',
+    translationCacheHint: '在本机保存最多 300 条成功结果，7 天内可复用。相同模型、语言和内容再次翻译时可直接读取；更改模型或服务配置后重新翻译。',
+    clearTranslationCache: '清除保存的译文',
+    translationCacheCleared: '已清除保存的译文，网页当前显示的译文不受影响。',
+    translationCacheClearFailed: '清除失败：{error}',
     selectionTranslationHint: '选中文本后自动调用当前模型翻译。',
     defaultTranslationMode: '默认翻译模式',
     immersionMode: '沉浸式',
@@ -283,7 +290,7 @@ const OPTIONS_I18N = {
     addCustomProvider: '+ Add custom model',
     addCustomProviderTitle: 'Add custom provider',
     editCustomProviderTitle: 'Edit custom provider',
-    providerEditorHelpPrefix: 'Enter the full API endpoint. Use ',
+    providerEditorHelpPrefix: 'Enter the API endpoint. OpenAI-compatible APIs also accept a base URL ending in a version path such as /v1; /chat/completions is appended automatically. Use ',
     providerEditorHelpSuffix: ' in the path as the model ID placeholder.',
     cancel: 'Cancel',
     providerName: 'Provider name',
@@ -292,7 +299,7 @@ const OPTIONS_I18N = {
     authType: 'Authentication',
     authQueryKey: 'URL query parameter: key',
     authNone: 'No authentication',
-    apiEndpoint: 'API Endpoint',
+    apiEndpoint: 'API URL (Base URL / full endpoint)',
     defaultModelId: 'Default model ID',
     apiKeyOptional: 'API Key (optional)',
     apiKeyLocalPlaceholder: 'Not synced with your Chrome account',
@@ -317,8 +324,15 @@ const OPTIONS_I18N = {
     defaultTargetLanguage: 'Default target language',
     defaultTargetLanguageHint: 'Uses the same language list as the extension popup.',
     selectionTranslation: 'Selection translation',
+    commentTranslation: 'Translation buttons on X',
+    commentTranslationHint: 'Add a button below posts and replies on X. Click to translate the text currently shown, independently of page and selection translation.',
     pageTranslation: 'Page translation',
-    pageTranslationHint: 'Control automatic and manual page translation. Turning it off restores the original page without disabling selection translation.',
+    pageTranslationHint: 'Automatically translate foreign-language pages and make further model requests as you scroll. Turning it off keeps selection translation and X buttons available.',
+    translationCacheTitle: 'Translation cache',
+    translationCacheHint: 'Keep up to 300 successful results on this device for reuse within 7 days. Matching model, language, and content can reuse a result; changing the model or provider configuration triggers a new translation.',
+    clearTranslationCache: 'Clear saved translations',
+    translationCacheCleared: 'Saved translations cleared. Translations already displayed on web pages are unchanged.',
+    translationCacheClearFailed: 'Could not clear translations: {error}',
     selectionTranslationHint: 'Automatically translate selected text with the current model.',
     defaultTranslationMode: 'Default translation mode',
     immersionMode: 'Immersive',
@@ -953,6 +967,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const response = await chrome.runtime.sendMessage({
         type: 'translate',
         text: 'Hello, this is a test message.',
+        bypassCache: true,
         engineId,
         targetLang: 'zh-CN',
         sourceLang: 'en'
@@ -1119,6 +1134,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     populateLanguageSelect(document.getElementById('defaultTargetLang'), false, settings.targetLang || 'zh-CN');
     document.getElementById('selectionTranslationEnabled').checked =
       settings.selectionTranslationEnabled !== false;
+    document.getElementById('commentTranslationEnabled').checked =
+      settings.commentTranslationEnabled !== false;
     document.getElementById('pageTranslationEnabled').checked =
       settings.pageTranslationEnabled !== false;
     setRadioValue('translationMode', settings.mode || 'immersion');
@@ -1134,6 +1151,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     setPreferencesStatus('saved', 'allChangesSaved');
     document.getElementById('savePrefsBtn').disabled = true;
   }
+
+  document.getElementById('clearTranslationCacheBtn').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    const status = document.getElementById('translationCacheStatus');
+    button.disabled = true;
+    status.textContent = '';
+    status.className = 'test-status';
+    try {
+      const response = await chrome.runtime.sendMessage({ type: 'clearTranslationCache' });
+      if (!response?.success) throw new Error(response?.error || t('unknownError'));
+      status.textContent = t('translationCacheCleared');
+      status.className = 'test-status success';
+    } catch (error) {
+      status.textContent = t('translationCacheClearFailed', { error: error.message });
+      status.className = 'test-status error';
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   function populateLanguageSelect(select, includeAuto, selectedValue) {
     select.replaceChildren();
@@ -1169,6 +1205,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       sourceLang: document.getElementById('defaultSourceLang').value,
       targetLang: document.getElementById('defaultTargetLang').value,
       selectionTranslationEnabled: document.getElementById('selectionTranslationEnabled').checked,
+      commentTranslationEnabled: document.getElementById('commentTranslationEnabled').checked,
       pageTranslationEnabled: document.getElementById('pageTranslationEnabled').checked,
       mode: document.querySelector('input[name="translationMode"]:checked')?.value || 'immersion',
       bilingualStyle: document.querySelector('input[name="bilingualStyle"]:checked')?.value || 'below',
@@ -1389,6 +1426,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     populateLanguageSelect(document.getElementById('defaultSourceLang'), true, 'auto');
     populateLanguageSelect(document.getElementById('defaultTargetLang'), false, 'zh-CN');
     document.getElementById('selectionTranslationEnabled').checked = true;
+    document.getElementById('commentTranslationEnabled').checked = true;
     document.getElementById('pageTranslationEnabled').checked = true;
     setRadioValue('translationMode', 'immersion');
     setRadioValue('bilingualStyle', 'below');

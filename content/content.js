@@ -9,6 +9,8 @@
   const CONTENT_SCRIPT_FLAG = '__AI_TRANSLATE_CONTENT_SCRIPT_READY__';
   const TOOLBAR_SELECTOR = '.ai-translate-toolbar';
   const PROGRESS_SELECTOR = '.ai-translate-progress';
+  const COMMENT_TEXT_SELECTOR = 'article[data-testid="tweet"] [data-testid="tweetText"]';
+  const COMMENT_UI_CLASS = 'ai-translate-comment';
 
   if (window[CONTENT_SCRIPT_FLAG]) {
     document.querySelectorAll(`${TOOLBAR_SELECTOR}, ${PROGRESS_SELECTOR}`).forEach(el => el.remove());
@@ -25,6 +27,7 @@
     INTER_BATCH_DELAY: 50,    // 同一并发任务的批次间延迟(ms)
     REQUEST_TIMEOUT_MS: 65000, // 后台单批 60 秒上限外，再预留消息传输时间
     SELECTION_REQUEST_TIMEOUT_MS: 30000, // 后台划词 25 秒上限外的兜底
+    COMMENT_SCAN_DELAY: 300, // X 动态内容扫描间隔，不随每次 DOM 变化重新计时
     DEBOUNCE_DELAY: 50,       // DOM 变化防抖延迟
     SCROLL_DEBOUNCE_DELAY: 250, // 滚动后延迟翻译(ms)
     SELECTION_DEBOUNCE_DELAY: 80, // 划词选区稳定延迟(ms)
@@ -50,7 +53,7 @@
       'ai-translate-toolbar', 'ai-translate-progress',
       'ai-translate-toast', 'ai-translate-inline-popup',
       'ai-translate-bilingual-below', 'ai-translate-bilingual-side',
-      'ai-translate-immersion', 'ai-translate-loading'
+      'ai-translate-immersion', 'ai-translate-loading', COMMENT_UI_CLASS
     ]
   };
 
@@ -62,6 +65,7 @@
     engine: 'deepseek',
     activeProviderConfigured: false,
     selectionTranslationEnabled: true,
+    commentTranslationEnabled: true,
     targetLang: 'zh-CN',
     sourceLang: 'auto',
     bilingualStyle: 'below', // 'below' | 'side'
@@ -86,6 +90,10 @@
     selectionTimer: null,
     selectionRequestId: 0,
     selectionAbortController: null,
+    commentObserver: null,
+    commentScanTimer: null,
+    commentRecords: new Map(),
+    commentResultId: 0,
     isPointerSelecting: false,
     activeSelectionText: ''
   };
@@ -120,6 +128,7 @@
 
     // 监听选中文本翻译
     initSelectionTranslation();
+    initCommentTranslation();
 
     // 检测当前页面是否已经翻译过
     checkExistingTranslations();
@@ -171,10 +180,13 @@
         return { success: true };
 
       case 'updateSettings': {
-        const { pageTranslationEnabled, ...otherSettings } = message.settings || {};
+        const { pageTranslationEnabled, commentTranslationEnabled, ...otherSettings } = message.settings || {};
         Object.assign(state, otherSettings);
         if (typeof pageTranslationEnabled === 'boolean') {
           setPageTranslationEnabled(pageTranslationEnabled);
+        }
+        if (typeof commentTranslationEnabled === 'boolean') {
+          setCommentTranslationEnabled(commentTranslationEnabled);
         }
         return { success: true };
       }
@@ -893,6 +905,19 @@
     if (areaName !== 'sync' || !changes.settings) return;
 
     const settings = changes.settings.newValue || {};
+    state.uiLanguage = settings.uiLanguage || 'zh-CN';
+    // 配置变化后停止旧请求并清空页面缓存，避免把旧模型的结果用于新请求。
+    if (['engine', 'sourceLang', 'targetLang', 'modelSelections'].some(key =>
+      JSON.stringify(changes.settings.oldValue?.[key]) !== JSON.stringify(settings[key])
+    )) {
+      stopTranslation(false);
+      hideInlinePopup();
+      state.translationCache.clear();
+      applyTranslationOptions(settings);
+      state.modelSelections = settings.modelSelections || {};
+      state.commentRecords.forEach(resetCommentTranslation);
+    }
+    setCommentTranslationEnabled(settings.commentTranslationEnabled !== false);
     const pageEnabled = settings.pageTranslationEnabled !== false;
     if (!state.pageTranslationEnabled && pageEnabled) {
       // 在关闭期间可能更改了翻译设置，重新开启时使用已保存的最新配置。
@@ -1179,8 +1204,237 @@
 
     return Boolean(
       element?.closest?.('.ai-translate-toolbar') ||
-      element?.closest?.('.ai-translate-inline-popup')
+      element?.closest?.('.ai-translate-inline-popup') ||
+      element?.closest?.(`.${COMMENT_UI_CLASS}`)
     );
+  }
+
+  // ============ X 帖子与评论翻译按钮 ============
+  function commentLabel(key) {
+    const labels = {
+      translate: ['翻译', 'Translate'],
+      cancel: ['取消翻译', 'Cancel translation'],
+      loading: ['翻译中…', 'Translating…'],
+      hide: ['收起译文', 'Hide translation'],
+      show: ['显示译文', 'Show translation'],
+      retry: ['重试翻译', 'Retry translation'],
+      title: ['翻译这条已显示的正文', 'Translate the text currently shown'],
+      tooLong: ['这条内容较长，请分段划词翻译。', 'This text is too long. Please translate smaller selections.']
+    };
+    return labels[key][state.uiLanguage === 'en' ? 1 : 0];
+  }
+
+  function initCommentTranslation() {
+    if (!state.commentTranslationEnabled || state.commentObserver || !document.body) return;
+    if (!['x.com', 'www.x.com', 'mobile.x.com', 'twitter.com', 'www.twitter.com', 'mobile.twitter.com'].includes(location.hostname)) return;
+
+    state.commentObserver = new MutationObserver(mutations => {
+      if (mutations.some(mutation => !isExtensionMutation(mutation))) scheduleCommentScan();
+    });
+    state.commentObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true
+    });
+    scanCommentButtons();
+  }
+
+  function setCommentTranslationEnabled(enabled) {
+    state.commentTranslationEnabled = enabled;
+    if (enabled) {
+      initCommentTranslation();
+      if (state.commentObserver) scheduleCommentScan();
+      return;
+    }
+    state.commentObserver?.disconnect();
+    state.commentObserver = null;
+    clearTimeout(state.commentScanTimer);
+    state.commentScanTimer = null;
+    state.commentRecords.forEach(record => {
+      resetCommentTranslation(record);
+      record.host.remove();
+    });
+    state.commentRecords.clear();
+  }
+
+  function scheduleCommentScan() {
+    if (!state.commentObserver || state.commentScanTimer !== null) return;
+    state.commentScanTimer = setTimeout(() => {
+      state.commentScanTimer = null;
+      scanCommentButtons();
+    }, CONFIG.COMMENT_SCAN_DELAY);
+  }
+
+  function scanCommentButtons() {
+    if (!state.commentTranslationEnabled) return;
+    // X 会回收列表节点；移出页面的请求和按钮记录必须一起释放。
+    state.commentRecords.forEach((record, body) => {
+      if (!body.isConnected || !body.matches(COMMENT_TEXT_SELECTOR)) {
+        resetCommentTranslation(record);
+        record.host.remove();
+        state.commentRecords.delete(body);
+      }
+    });
+
+    document.querySelectorAll(COMMENT_TEXT_SELECTOR).forEach(body => {
+      if (body.closest('button, [role="button"], [contenteditable="true"]')) return;
+      const source = readCommentSource(body);
+      if (!source) {
+        const existing = state.commentRecords.get(body);
+        if (existing) {
+          resetCommentTranslation(existing);
+          existing.host.remove();
+          state.commentRecords.delete(body);
+        }
+        return;
+      }
+
+      let record = state.commentRecords.get(body);
+      if (!record) {
+        record = createCommentButton(body, source);
+        state.commentRecords.set(body, record);
+      } else if (source !== record.source) {
+        resetCommentTranslation(record);
+        record.source = source;
+      }
+
+      // 引用帖的正文可能位于整块可点击卡片内，按钮放到卡片外，避免嵌套交互元素。
+      const article = body.closest('article[data-testid="tweet"]');
+      const link = body.closest('a, [role="link"]');
+      const anchor = link && article.contains(link) ? link : body;
+      if (record.host.previousElementSibling !== anchor) anchor.after(record.host);
+      renderCommentButton(record);
+    });
+  }
+
+  function readCommentSource(body) {
+    // 只读正文，保持链接文字、表情和段落；整页翻译已替换的部分取回原文。
+    const copy = body.cloneNode(true);
+    copy.querySelectorAll(`[${CONFIG.TRANSLATION_ATTR}]`).forEach(element => {
+      if (element.getAttribute(CONFIG.TYPE_ATTR) === 'bilingual') {
+        element.remove();
+      } else {
+        element.replaceWith(document.createTextNode(element.getAttribute(CONFIG.ORIGINAL_ATTR) || element.textContent));
+      }
+    });
+    copy.querySelectorAll(`.${COMMENT_UI_CLASS}, script, style, button, [role="button"], [hidden], [aria-hidden="true"]`).forEach(element => element.remove());
+    copy.querySelectorAll('img').forEach(element => element.replaceWith(document.createTextNode(element.getAttribute('alt') || '')));
+    copy.querySelectorAll('br').forEach(element => element.replaceWith(document.createTextNode('\n')));
+    copy.querySelectorAll('p, div, li').forEach(element => element.append(document.createTextNode('\n')));
+    return (copy.textContent || '').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function createCommentButton(body, source) {
+    const host = document.createElement('div');
+    host.className = COMMENT_UI_CLASS;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'ai-translate-comment-button';
+    const output = document.createElement('div');
+    output.className = 'ai-translate-comment-result';
+    output.id = `ai-translate-comment-result-${++state.commentResultId}`;
+    output.dir = 'auto';
+    output.hidden = true;
+    output.setAttribute('role', 'status');
+    output.setAttribute('aria-live', 'polite');
+    button.setAttribute('aria-controls', output.id);
+    host.append(button, output);
+
+    const record = { body, source, host, button, output, translation: '', error: '', controller: null, version: 0 };
+    host.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.target === button) toggleCommentTranslation(record);
+    });
+    // 保留按钮的键盘操作，同时阻止 X 把事件当作打开帖子或其他快捷操作。
+    ['mousedown', 'mouseup', 'keydown', 'keyup'].forEach(type => {
+      host.addEventListener(type, event => event.stopPropagation());
+    });
+    return record;
+  }
+
+  function renderCommentButton(record) {
+    const loading = Boolean(record.controller);
+    if (record.body.isConnected) {
+      record.host.style.color = window.getComputedStyle(record.body).color;
+    }
+    record.host.classList.toggle('loading', loading);
+    record.host.classList.toggle('error', Boolean(record.error));
+    record.button.title = commentLabel('title');
+    record.button.textContent = commentLabel(loading ? 'cancel' : record.error ? 'retry' : record.translation ? (record.output.hidden ? 'show' : 'hide') : 'translate');
+    record.button.setAttribute('aria-expanded', String(!record.output.hidden));
+    record.output.setAttribute('aria-busy', String(loading));
+    if (loading) record.output.textContent = commentLabel('loading');
+  }
+
+  function resetCommentTranslation(record) {
+    record.version++;
+    record.controller?.abort();
+    record.controller = null;
+    record.translation = '';
+    record.error = '';
+    record.output.textContent = '';
+    record.output.hidden = true;
+    renderCommentButton(record);
+  }
+
+  async function toggleCommentTranslation(record) {
+    if (!state.commentTranslationEnabled || !record.body.isConnected) return;
+    hideInlinePopup();
+    if (record.controller) {
+      resetCommentTranslation(record);
+      return;
+    }
+    const source = readCommentSource(record.body);
+    if (source !== record.source) {
+      resetCommentTranslation(record);
+      record.source = source;
+    }
+    if (record.translation) {
+      record.output.hidden = !record.output.hidden;
+      renderCommentButton(record);
+      return;
+    }
+    if (!source) return;
+    if (source.length > CONFIG.MAX_TEXT_LENGTH) {
+      record.error = commentLabel('tooLong');
+      record.output.textContent = record.error;
+      record.output.hidden = false;
+      renderCommentButton(record);
+      return;
+    }
+
+    const controller = new AbortController();
+    const version = ++record.version;
+    record.controller = controller;
+    record.error = '';
+    record.output.hidden = false;
+    renderCommentButton(record);
+    try {
+      const translation = await requestTranslation(source, controller.signal);
+      if (version !== record.version || !record.body.isConnected || state.commentRecords.get(record.body) !== record) return;
+      if (readCommentSource(record.body) !== source) {
+        resetCommentTranslation(record);
+        scheduleCommentScan();
+        return;
+      }
+      record.translation = translation;
+      record.output.textContent = translation;
+    } catch (error) {
+      if (version !== record.version || !record.body.isConnected || state.commentRecords.get(record.body) !== record) return;
+      if (readCommentSource(record.body) !== source) {
+        resetCommentTranslation(record);
+        scheduleCommentScan();
+        return;
+      }
+      record.error = formatSelectionTranslationError(error);
+      record.output.textContent = record.error;
+    } finally {
+      if (version === record.version) {
+        record.controller = null;
+        renderCommentButton(record);
+      }
+    }
   }
 
   // ============ 工具栏创建 ============
