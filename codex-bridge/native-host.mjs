@@ -14,6 +14,12 @@ delete cliEnvironment.OPENAI_API_KEY;
 delete cliEnvironment.CODEX_API_KEY;
 delete cliEnvironment.OPENAI_BASE_URL;
 const openaiConfig = ['-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"'];
+const controller = new AbortController();
+const APP_SERVER_IDLE_MS = 60000;
+const RPC_TIMEOUT_MS = 8000;
+const disabledFeatures = ['shell_tool', 'apps', 'plugins', 'multi_agent', 'view_image', 'hooks', 'image_generation', 'memories', 'skill_mcp_dependency_install'];
+let appServer;
+let appServerStartup;
 
 async function withCodex(args, signal, operation) {
   signal.throwIfAborted();
@@ -82,7 +88,7 @@ async function listModels(signal) {
   });
 }
 
-async function translate({ model, effort, instructions, text }, signal) {
+async function translateWithExec({ model, effort, instructions, text }, signal) {
   const args = [
     '-a', 'never', 'exec', '--json', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check',
     '--sandbox', 'read-only', ...openaiConfig,
@@ -109,24 +115,221 @@ async function translate({ model, effort, instructions, text }, signal) {
   });
 }
 
-const controller = new AbortController();
+function openAppServer(mcpNames = []) {
+  const args = [
+    '-a', 'never', 'app-server', '--stdio', ...openaiConfig,
+    ...disabledFeatures.flatMap(feature => ['--disable', feature]),
+    '-c', 'web_search="disabled"', '-c', 'project_doc_max_bytes=0',
+    ...mcpNames.flatMap(name => ['-c', `mcp_servers.${name}.enabled=false`])
+  ];
+  const child = spawn('codex', args, {
+    cwd: workDir, env: cliEnvironment, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true
+  });
+  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+  const pending = new Map();
+  const turns = new Map();
+  let nextId = 0;
+  let closed = false;
+
+  const connection = { request, notify, close, turns };
+  function close(error = new Error('Codex app-server 已停止')) {
+    if (closed) return;
+    closed = true;
+    if (appServer === connection) appServer = undefined;
+    controller.signal.removeEventListener('abort', stop);
+    lines.close();
+    child.stdin.destroy();
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    for (const finish of pending.values()) finish(error);
+    for (const turn of turns.values()) turn.reject(error);
+  }
+
+  function write(message) {
+    if (closed) throw new Error('Codex app-server 连接已断开');
+    child.stdin.write(`${JSON.stringify(message)}\n`);
+  }
+
+  function request(method, params) {
+    return new Promise((resolve, reject) => {
+      const id = ++nextId;
+      const timer = setTimeout(() => close(new Error(`Codex app-server 响应超时（${method}）`)), RPC_TIMEOUT_MS);
+      const finish = (error, result) => {
+        clearTimeout(timer);
+        pending.delete(id);
+        if (error) reject(error);
+        else resolve(result);
+      };
+      pending.set(id, finish);
+      try {
+        write({ id, method, params });
+      } catch (error) {
+        finish(error);
+      }
+    });
+  }
+
+  function notify(method) {
+    write({ method });
+  }
+
+  const stop = () => close();
+  controller.signal.addEventListener('abort', stop, { once: true });
+  child.on('error', close);
+  child.stdin.on('error', close);
+  child.once('close', stop);
+  lines.on('error', close);
+  lines.on('line', line => {
+    if (!line.trim() || closed) return;
+    try {
+      const { id, method, params, result, error } = JSON.parse(line);
+      if (method && id !== undefined) {
+        // 翻译桥接不提供工具调用或审批。
+        write({ id, error: { code: -32601, message: 'Unsupported request' } });
+      } else if (id !== undefined) {
+        pending.get(id)?.(error ? new Error(error.message) : null, result);
+      } else if (method) {
+        turns.get(params?.threadId)?.receive(method, params);
+      }
+    } catch (error) {
+      close(error);
+    }
+  });
+  return connection;
+}
+
+async function startAppServer(mcpNames = []) {
+  controller.signal.throwIfAborted();
+  const connection = openAppServer(mcpNames);
+  try {
+    await connection.request('initialize', { clientInfo: { name: 'ai_translate_extension', version: '1.0.0' } });
+    connection.notify('initialized');
+    const { config } = await connection.request('config/read', { cwd: workDir });
+    if (config.web_search !== 'disabled' || disabledFeatures.some(feature => config.features?.[feature] !== false)) {
+      throw new Error('Codex app-server 未应用隔离设置');
+    }
+    const enabledMcp = Object.entries(config.mcp_servers || {})
+      .filter(([, server]) => server.enabled !== false).map(([name]) => name);
+    if (enabledMcp.length) {
+      if (mcpNames.length || enabledMcp.some(name => !/^[A-Za-z0-9_-]+$/.test(name))) {
+        throw new Error('Codex app-server 未能禁用 MCP 服务');
+      }
+      connection.close();
+      return startAppServer(enabledMcp);
+    }
+    appServer = connection;
+    return connection;
+  } catch (error) {
+    connection.close();
+    throw error;
+  }
+}
+
+function getAppServer() {
+  if (appServer) return Promise.resolve(appServer);
+  appServerStartup ||= startAppServer().finally(() => { appServerStartup = undefined; });
+  return appServerStartup;
+}
+
+async function translateWithAppServer({ model, effort, instructions, text }, signal, onUpdate) {
+  const connection = await getAppServer();
+  signal.throwIfAborted();
+  const { thread, cwd, approvalPolicy, sandbox } = await connection.request('thread/start', {
+    cwd: workDir, ephemeral: true, approvalPolicy: 'never', sandbox: 'read-only',
+    model: model === CODEX_AUTO_MODEL ? undefined : model,
+    developerInstructions: instructions
+  });
+  const threadId = thread.id;
+  let startTurn;
+  let completed = false;
+  let abort;
+  try {
+    signal.throwIfAborted();
+    if (!thread.ephemeral || cwd !== workDir || approvalPolicy !== 'never' ||
+        sandbox?.type !== 'readOnly' || sandbox.networkAccess !== false) {
+      throw new Error('Codex 翻译线程未应用隔离设置');
+    }
+    const translation = new Promise((resolve, reject) => {
+      let itemId;
+      let partial = '';
+      let final = '';
+      let streamed = false;
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+      connection.turns.set(threadId, {
+        reject,
+        receive(method, params) {
+          if (method === 'item/agentMessage/delta' && params.delta) {
+            if (itemId !== params.itemId) {
+              itemId = params.itemId;
+              partial = '';
+            }
+            streamed = true;
+            partial += params.delta;
+            if (!signal.aborted) onUpdate?.(partial);
+          } else if (method === 'item/completed' && params.item.type === 'agentMessage' && params.item.phase !== 'commentary') {
+            final = params.item.text.trim();
+          } else if (method === 'turn/completed') {
+            completed = true;
+            const { turn } = params;
+            if (turn.status === 'completed' && streamed && final) resolve(final);
+            else reject(new Error(turn.error?.message || 'Codex app-server 未返回完整的流式译文'));
+          }
+        }
+      });
+      startTurn = connection.request('turn/start', {
+        threadId,
+        effort: effort || undefined,
+        input: [{ type: 'text', text: JSON.stringify({ source_text: text }), text_elements: [] }]
+      });
+      startTurn.catch(reject);
+    });
+    return await translation;
+  } finally {
+    if (abort) signal.removeEventListener('abort', abort);
+    connection.turns.delete(threadId);
+    if (startTurn && !completed) {
+      const started = await startTurn.catch(() => null);
+      if (started) {
+        await connection.request('turn/interrupt', { threadId, turnId: started.turn.id }).catch(() => {});
+      }
+    }
+    await connection.request('thread/unsubscribe', { threadId }).catch(() => {});
+  }
+}
+
+async function translate(body, signal, onUpdate) {
+  try {
+    const appSignal = AbortSignal.any([signal, AbortSignal.timeout(80000)]);
+    return await translateWithAppServer(body, appSignal, onUpdate);
+  } catch {
+    signal.throwIfAborted();
+    onUpdate?.('');
+    return translateWithExec(body, signal);
+  }
+}
+
 const littleEndian = endianness() === 'LE';
 const maxInputBytes = 256 * 1024;
+const requests = new Map();
 let input = Buffer.alloc(0);
+let idleTimer;
 
 function reply(payload) {
   if (controller.signal.aborted) return;
   let body = Buffer.from(JSON.stringify(payload), 'utf8');
-  if (body.length > 1024 * 1024) body = Buffer.from(JSON.stringify({ error: 'Codex 返回的译文太长，请分段翻译' }));
+  if (body.length > 1024 * 1024) {
+    if (payload.type === 'partial') return;
+    body = Buffer.from(JSON.stringify({ id: payload.id, error: 'Codex 返回的译文太长，请分段翻译' }));
+  }
   const header = Buffer.alloc(4);
   if (littleEndian) header.writeUInt32LE(body.length);
   else header.writeUInt32BE(body.length);
-  process.stdout.write(Buffer.concat([header, body]), () => process.stdin.destroy());
+  process.stdout.write(Buffer.concat([header, body]));
 }
 
-async function handleRequest(body) {
+async function handleRequest(body, requestSignal) {
   if (body?.type === 'models') {
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(18000)]);
+    const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(18000)]);
     return { models: await listModels(signal) };
   }
   if (body?.type !== 'translate' || typeof body.model !== 'string' ||
@@ -135,32 +338,68 @@ async function handleRequest(body) {
       typeof body.instructions !== 'string' || typeof body.text !== 'string' || !body.text.trim()) {
     throw new Error('Codex 翻译请求格式无效');
   }
-  const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(CODEX_TIMEOUT_MS - 5000)]);
-  return { translation: await translate(body, signal) };
+  const signal = AbortSignal.any([requestSignal, AbortSignal.timeout(CODEX_TIMEOUT_MS - 5000)]);
+  const onUpdate = body.stream === true
+    ? text => { if (!signal.aborted) reply({ id: body.id, type: 'partial', text }); }
+    : undefined;
+  return { translation: await translate(body, signal, onUpdate) };
 }
 
-// 浏览器为每个请求打开一个端口，关闭端口时中止正在进行的 CLI 调用。
+function scheduleIdleShutdown() {
+  clearTimeout(idleTimer);
+  if (!requests.size && !controller.signal.aborted) idleTimer = setTimeout(shutdown, APP_SERVER_IDLE_MS);
+}
+
+async function dispatch(body) {
+  const id = body?.id;
+  if (!Number.isSafeInteger(id)) return;
+  if (body.type === 'cancel') {
+    requests.get(id)?.abort();
+    return;
+  }
+  const request = new AbortController();
+  requests.set(id, request);
+  clearTimeout(idleTimer);
+  const signal = AbortSignal.any([controller.signal, request.signal]);
+  try {
+    const result = await handleRequest(body, signal);
+    if (!signal.aborted) reply({ id, ...result });
+  } catch (error) {
+    if (!signal.aborted) {
+      reply({ id, error: error.name === 'TimeoutError' ? '本机 Codex 响应超时，可降低思考强度后重试' : error.message });
+    }
+  } finally {
+    requests.delete(id);
+    scheduleIdleShutdown();
+  }
+}
+
+// 同一个 native messaging 端口接收多个请求，每条进度和结果均用请求 ID 路由。
 function readMessage(chunk) {
   input = Buffer.concat([input, chunk]);
-  if (input.length < 4) return;
-  const length = littleEndian ? input.readUInt32LE(0) : input.readUInt32BE(0);
-  if (length <= maxInputBytes && input.length < length + 4) return;
-  process.stdin.off('data', readMessage);
-  process.stdin.resume();
-  void (async () => {
-    try {
+  try {
+    while (input.length >= 4) {
+      const length = littleEndian ? input.readUInt32LE(0) : input.readUInt32BE(0);
       if (length > maxInputBytes) throw new Error('原文太长，请分段翻译');
-      reply(await handleRequest(JSON.parse(input.toString('utf8', 4, length + 4))));
-    } catch (error) {
-      reply({ error: error.name === 'TimeoutError' ? '本机 Codex 响应超时，可降低思考强度后重试' : error.message });
+      if (input.length < length + 4) return;
+      const body = JSON.parse(input.toString('utf8', 4, length + 4));
+      input = input.subarray(length + 4);
+      void dispatch(body);
     }
-  })();
+  } catch (error) {
+    reply({ error: error.message });
+    shutdown();
+  }
+}
+
+function shutdown() {
+  clearTimeout(idleTimer);
+  controller.abort();
+  process.stdin.destroy();
 }
 
 process.stdin.on('data', readMessage);
-process.stdin.once('end', () => controller.abort());
-process.stdout.once('error', () => controller.abort());
-process.once('SIGTERM', () => {
-  controller.abort();
-  process.stdin.destroy();
-});
+process.stdin.once('end', shutdown);
+process.stdout.once('error', shutdown);
+process.once('SIGTERM', shutdown);
+scheduleIdleShutdown();
