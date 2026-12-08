@@ -35,19 +35,6 @@
       </button>
     </header>
 
-    <!-- 使用时长状态 -->
-    <section id="accessCard" class="access-card access-card-compact hidden" aria-live="polite">
-      <div class="access-card-header">
-        <div>
-          <span class="access-eyebrow" data-i18n="fullAccess">全功能使用时长</span>
-          <strong id="accessTime" class="access-time">02:00:00</strong>
-        </div>
-        <span id="accessBadge" class="access-badge" data-i18n="trialNotStarted">体验未开始</span>
-      </div>
-      <p id="accessHint" class="access-hint" data-i18n="trialStartsOnFirstTranslation">首次翻译后开始 2 小时体验计时</p>
-      <button id="openPurchaseCenterBtn" class="btn-access-center" type="button" data-i18n="openPurchaseCenter">永久解锁</button>
-    </section>
-
     <!-- 整页翻译开关 -->
     <section class="form-section">
       <label class="page-translation-toggle" for="pageTranslationEnabled">
@@ -153,8 +140,12 @@
 
     <!-- 模型版本选择 -->
     <section class="form-section" id="modelSection">
-      <label class="form-label" data-i18n="modelVersion">模型版本</label>
+      <label for="modelSelect" class="form-label" data-i18n="modelVersion">模型版本</label>
       <select id="modelSelect" class="form-select"></select>
+    </section>
+    <section class="form-section hidden" id="codexEffortSection">
+      <label for="codexEffortSelect" class="form-label" data-i18n="codexEffort">思考强度</label>
+      <select id="codexEffortSelect" class="form-select"></select>
     </section>
 
     <!-- 翻译模式 -->
@@ -227,6 +218,6 @@
     </footer>
   </div>
 
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>

@@ -47,7 +47,8 @@
   "permissions": [
     "storage",
     "activeTab",
-    "scripting"
+    "scripting",
+    "nativeMessaging"
   ],
 
   "host_permissions": [
@@ -62,13 +63,6 @@
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],
-
-  "externally_connectable": {
-    "matches": [
-      "http://localhost/*",
-      "http://127.0.0.1/*"
-    ]
-  },
 
   "web_accessible_resources": [
     {

@@ -232,7 +232,6 @@
     state.isTranslating = true;
     state.translationError = '';
     state._abortTranslation = false;
-    state._accessExpiredNotified = false;
     const runId = ++state.translationRunId;
     const pageController = new AbortController();
     state.pageAbortController = pageController;
@@ -386,15 +385,6 @@
             if (!['TRANSLATION_INVALID_RESULT', 'TRANSLATION_TRUNCATED'].includes(err.code)) {
               stopRemainingBatches = true;
             }
-            if (err.code === 'ACCESS_EXPIRED') {
-              state._abortTranslation = true;
-              state.access = { ...(state.access || {}), status: 'expired', configurationLocked: true };
-              if (!state._accessExpiredNotified) {
-                state._accessExpiredNotified = true;
-                showToast('体验已结束，请点击扩展图标获取或使用积分');
-              }
-              return false;
-            }
             console.error('AI Translate: 批次翻译失败', err);
           } finally {
             completedBatches++;
@@ -510,7 +500,6 @@
   function shouldAutoTranslatePage() {
     if (!state.pageTranslationEnabled) return false;
     if (state.enabled === false) return false;
-    if (state.access?.status === 'expired') return false;
     if (!hasApiKeyForCurrentEngine()) return false;
 
     const sample = getPageTextSample();
@@ -805,6 +794,7 @@
 
   // ============ 单段文本翻译 ============
   async function sendTranslationRequest(message, { signal, timeoutMs = CONFIG.REQUEST_TIMEOUT_MS } = {}) {
+    if ((message.engineId || state.engine) === 'codex-local') timeoutMs = 125000;
     const cancelledError = () => Object.assign(new Error('翻译已取消'), { code: 'TRANSLATION_CANCELLED' });
     if (signal?.aborted) throw cancelledError();
     const requestId = `${Date.now()}-${++state.translationMessageId}`;
@@ -876,10 +866,6 @@
     try {
       return await requestTranslation(text);
     } catch (err) {
-      if (err.code === 'ACCESS_EXPIRED') {
-        state.access = { ...(state.access || {}), status: 'expired', configurationLocked: true };
-        showToast('体验已结束，请点击扩展图标获取或使用积分');
-      }
       if (!isExtensionContextInvalidated(err)) {
         console.error('AI Translate: 翻译文本失败', err);
       }
@@ -907,7 +893,7 @@
     const settings = changes.settings.newValue || {};
     state.uiLanguage = settings.uiLanguage || 'zh-CN';
     // 配置变化后停止旧请求并清空页面缓存，避免把旧模型的结果用于新请求。
-    if (['engine', 'sourceLang', 'targetLang', 'modelSelections'].some(key =>
+    if (['engine', 'sourceLang', 'targetLang', 'modelSelections', 'codexReasoningEffort'].some(key =>
       JSON.stringify(changes.settings.oldValue?.[key]) !== JSON.stringify(settings[key])
     )) {
       stopTranslation(false);
