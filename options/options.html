@@ -173,6 +173,14 @@
                   <small data-i18n="defaultTargetLanguageHint">与扩展弹窗使用相同的语言列表。</small>
                   <select id="defaultTargetLang" class="pref-select"></select>
                 </label>
+                <label class="pref-field" for="translationStyle">
+                  <span data-i18n="translationStyle">译文风格</span>
+                  <select id="translationStyle" class="pref-select">
+                    <option value="henan" data-i18n="styleHenan">河南口语</option>
+                    <option value="natural" data-i18n="styleNatural">自然地道</option>
+                    <option value="formal" data-i18n="styleFormal">严谨书面</option>
+                  </select>
+                </label>
               </div>
               <label class="pref-toggle-row" for="pageTranslationEnabled">
                 <span class="pref-toggle-copy">
@@ -228,10 +236,18 @@
             <section class="pref-group" aria-labelledby="translationCacheTitle">
               <div class="pref-group-heading">
                 <h3 id="translationCacheTitle" data-i18n="translationCacheTitle">译文缓存</h3>
-                <p data-i18n="translationCacheHint">在本机保存最多 300 条成功结果，7 天内可复用。相同模型、语言和内容再次翻译时可直接读取；更改模型或服务配置后重新翻译。</p>
+                <p data-i18n="translationCacheHint">在本机保存最多 2500 条成功结果，7 天内可在整页、划词和 X 翻译之间复用。</p>
               </div>
               <button id="clearTranslationCacheBtn" class="btn-delete-key" type="button" data-i18n="clearTranslationCache">清除保存的译文</button>
               <div id="translationCacheStatus" class="test-status" role="status" aria-live="polite"></div>
+            </section>
+
+            <section class="pref-group" aria-labelledby="glossaryTitle">
+              <div class="pref-group-heading">
+                <h3><label id="glossaryTitle" for="translationGlossary" data-i18n="glossaryTitle">术语表 / 保留词</label></h3>
+                <p id="glossaryHint" data-i18n="glossaryHint">每行一条。用「原文=译文」指定译法。只写「原文」或「原文=」会保留原文。以 # 开头的行是注释。</p>
+              </div>
+              <textarea id="translationGlossary" class="pref-textarea" rows="5" aria-describedby="glossaryHint" spellcheck="false"></textarea>
             </section>
 
             <section class="pref-group" aria-labelledby="bilingualPreferencesTitle">

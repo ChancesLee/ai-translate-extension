@@ -22,11 +22,19 @@ const POPUP_I18N = {
     codexModelAuto: 'Codex 默认模型',
     codexSetupRequired: '请先在设置中连接 Codex CLI 并读取模型',
     codexModelsPending: '请先在设置中读取模型',
+    translationStyle: '译文风格',
+    styleHenan: '河南口语',
+    styleNatural: '自然地道',
+    styleFormal: '严谨书面',
     translationMode: '翻译模式',
     pageTranslation: '整页翻译',
     pageTranslationHint: '关闭后恢复原文，不影响划词翻译。',
     pageTranslationOff: '整页翻译已关闭',
     pageTranslationSaveFailed: '保存整页翻译开关失败，请重试',
+    disableSiteAutoTranslation: '此网站不自动翻译',
+    siteAutoTranslationSaveFailed: '保存网站设置失败，请重试',
+    disabledHostsLimit: '网站列表已满，请先移除一个网站',
+    translationStyleSaveFailed: '保存译文风格失败，请重试',
     bilingualMode: '双语对照',
     immersionMode: '沉浸式',
     startTranslation: '开始翻译',
@@ -67,11 +75,19 @@ const POPUP_I18N = {
     codexModelAuto: 'Codex default model',
     codexSetupRequired: 'Connect Codex CLI and load models in Settings first',
     codexModelsPending: 'Load models in Settings first',
+    translationStyle: 'Translation style',
+    styleHenan: 'Colloquial Henan Chinese',
+    styleNatural: 'Natural',
+    styleFormal: 'Formal',
     translationMode: 'Translation Mode',
     pageTranslation: 'Page translation',
     pageTranslationHint: 'Turn off to restore the page. Selection translation stays available.',
     pageTranslationOff: 'Page translation is off',
     pageTranslationSaveFailed: 'Could not save the page translation setting. Please try again.',
+    disableSiteAutoTranslation: 'Skip auto-translation on this site',
+    siteAutoTranslationSaveFailed: 'Could not save the site setting. Please try again.',
+    disabledHostsLimit: 'The website list is full. Remove a site first.',
+    translationStyleSaveFailed: 'Could not save the translation style. Please try again.',
     bilingualMode: 'Bilingual',
     immersionMode: 'Immersive',
     startTranslation: 'Translate Page',
@@ -101,11 +117,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   // ============ DOM 元素 ============
   const sourceLangSelect = document.getElementById('sourceLang');
   const targetLangSelect = document.getElementById('targetLang');
+  const translationStyleSelect = document.getElementById('translationStyle');
   const engineList = document.getElementById('engineList');
   const modelSelect = document.getElementById('modelSelect');
   const codexEffortSection = document.getElementById('codexEffortSection');
   const codexEffortSelect = document.getElementById('codexEffortSelect');
   const pageTranslationToggle = document.getElementById('pageTranslationEnabled');
+  const siteAutoTranslationToggle = document.getElementById('disableSiteAutoTranslation');
+  const siteAutoTranslationSection = document.getElementById('siteAutoTranslationSection');
   const translateBtn = document.getElementById('translateBtn');
   const stopBtn = document.getElementById('stopBtn');
   const restoreBtn = document.getElementById('restoreBtn');
@@ -127,6 +146,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let isTranslating = false;
   let statusPollTimer = null;
   let translationRequestId = 0;
+  let hostname = '';
 
   function t(key, replacements = {}) {
     const dictionary = POPUP_I18N[uiLanguage] || POPUP_I18N['zh-CN'];
@@ -151,7 +171,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       await cleanupLegacyPageUi();
 
       // 获取设置
-      const settingsRes = await chrome.runtime.sendMessage({ type: 'getSettings' });
+      const settingsRes = await chrome.runtime.sendMessage({ type: 'getSettings', includeGlossary: false });
       if (settingsRes && !settingsRes.error) {
         settings = settingsRes;
       }
@@ -159,6 +179,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       applyTranslations();
       pageTranslationToggle.checked = settings.pageTranslationEnabled !== false;
       pageTranslationToggle.disabled = false;
+      await loadSiteAutoTranslation();
 
       // 获取引擎信息
       const engineRes = await chrome.runtime.sendMessage({ type: 'getEngineInfo' });
@@ -173,6 +194,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // 设置当前值
       sourceLangSelect.value = settings.sourceLang || 'auto';
       targetLangSelect.value = settings.targetLang || 'zh-CN';
+      translationStyleSelect.value = settings.translationStyle || 'henan';
 
       // 设置模式（默认为沉浸式）
       if (settings.mode === 'bilingual') {
@@ -192,6 +214,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       console.error('Popup: 初始化失败', err);
       updateStatus('error', t('initializationFailed'));
     }
+  }
+
+  async function loadSiteAutoTranslation() {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!/^https?:\/\//i.test(tab?.url || '')) return;
+    hostname = new URL(tab.url).hostname.toLowerCase().replace(/\.$/, '');
+    if (!hostname) return;
+    document.getElementById('siteAutoTranslationHost').textContent = hostname;
+    siteAutoTranslationToggle.checked = settings.disabledHosts?.includes(hostname) === true;
+    siteAutoTranslationToggle.disabled = false;
+    siteAutoTranslationSection.classList.remove('hidden');
   }
 
   async function cleanupLegacyPageUi() {
@@ -414,9 +447,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  siteAutoTranslationToggle.addEventListener('change', async () => {
+    siteAutoTranslationToggle.disabled = true;
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: 'setDisabledHost', hostname, disabled: siteAutoTranslationToggle.checked
+      });
+      if (response?.success !== true) {
+        updateStatus('error', t(response?.code === 'DISABLED_HOSTS_LIMIT' ? 'disabledHostsLimit' : 'siteAutoTranslationSaveFailed'));
+        return;
+      }
+      settings.disabledHosts = response.settings.disabledHosts;
+    } catch {
+      updateStatus('error', t('siteAutoTranslationSaveFailed'));
+    } finally {
+      siteAutoTranslationToggle.checked = settings.disabledHosts?.includes(hostname) === true;
+      siteAutoTranslationToggle.disabled = false;
+    }
+  });
+
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'sync' || !changes.settings) return;
-    const enabled = changes.settings.newValue?.pageTranslationEnabled !== false;
+    const stored = changes.settings.newValue;
+    settings.disabledHosts = stored?.disabledHosts || [];
+    siteAutoTranslationToggle.checked = settings.disabledHosts.includes(hostname);
+    settings.translationStyle = stored?.translationStyle || 'henan';
+    translationStyleSelect.value = settings.translationStyle;
+    const enabled = stored?.pageTranslationEnabled !== false;
     if (enabled !== (settings.pageTranslationEnabled !== false)) {
       applyPageTranslationState(enabled);
     }
@@ -586,6 +643,23 @@ document.addEventListener('DOMContentLoaded', async () => {
       type: 'saveSettings',
       settings: { targetLang: targetLangSelect.value }
     });
+  });
+
+  translationStyleSelect.addEventListener('change', async () => {
+    translationStyleSelect.disabled = true;
+    try {
+      const response = await chrome.runtime.sendMessage({
+        type: 'saveSettings',
+        settings: { translationStyle: translationStyleSelect.value }
+      });
+      if (response?.success !== true) throw new Error(t('translationStyleSaveFailed'));
+      settings = response.settings;
+    } catch {
+      updateStatus('error', t('translationStyleSaveFailed'));
+    } finally {
+      translationStyleSelect.value = settings.translationStyle || 'henan';
+      translationStyleSelect.disabled = false;
+    }
   });
 
   // ============ 模型选择变化 ============

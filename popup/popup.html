@@ -49,6 +49,19 @@
       </label>
     </section>
 
+    <section id="siteAutoTranslationSection" class="form-section hidden">
+      <label class="page-translation-toggle" for="disableSiteAutoTranslation">
+        <span class="page-translation-copy">
+          <strong data-i18n="disableSiteAutoTranslation">此网站不自动翻译</strong>
+          <small id="siteAutoTranslationHost"></small>
+        </span>
+        <span class="page-translation-switch">
+          <input id="disableSiteAutoTranslation" type="checkbox" role="switch" aria-describedby="siteAutoTranslationHost" disabled>
+          <span class="page-translation-track" aria-hidden="true"></span>
+        </span>
+      </label>
+    </section>
+
     <!-- 源语言 -->
     <section class="form-section">
       <label class="form-label" data-i18n="sourceLanguage">源语言</label>
@@ -146,6 +159,15 @@
     <section class="form-section hidden" id="codexEffortSection">
       <label for="codexEffortSelect" class="form-label" data-i18n="codexEffort">思考强度</label>
       <select id="codexEffortSelect" class="form-select"></select>
+    </section>
+
+    <section class="form-section">
+      <label for="translationStyle" class="form-label" data-i18n="translationStyle">译文风格</label>
+      <select id="translationStyle" class="form-select">
+        <option value="henan" data-i18n="styleHenan">河南口语</option>
+        <option value="natural" data-i18n="styleNatural">自然地道</option>
+        <option value="formal" data-i18n="styleFormal">严谨书面</option>
+      </select>
     </section>
 
     <!-- 翻译模式 -->

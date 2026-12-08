@@ -382,11 +382,43 @@
   flex: 0 0 auto;
 }
 
-.ai-translate-inline-popup .powered-by {
-  font-size: 10px;
-  color: #94a3b8;
-  margin-top: 8px;
-  text-align: right;
+.ai-translate-inline-popup .inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.ai-translate-inline-popup .inline-actions button {
+  appearance: none;
+  border: 1px solid #dbe3ef;
+  border-radius: 5px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+
+.ai-translate-inline-popup .inline-actions button:hover:not(:disabled) {
+  background: #f1f5f9;
+}
+
+.ai-translate-inline-popup .inline-actions button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.ai-translate-inline-popup .inline-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ai-translate-inline-popup .inline-copy-status {
+  color: #0f766e;
+  font-size: 11px;
 }
 
 /* 动画 */
@@ -510,6 +542,19 @@
 
   .ai-translate-inline-popup.error .translation {
     color: #fbbf24;
+  }
+
+  .ai-translate-inline-popup .inline-actions button {
+    border-color: #374151;
+    color: #cbd5e1;
+  }
+
+  .ai-translate-inline-popup .inline-actions button:hover:not(:disabled) {
+    background: #1f2937;
+  }
+
+  .ai-translate-inline-popup .inline-copy-status {
+    color: #5eead4;
   }
 
   .ai-translate-progress {

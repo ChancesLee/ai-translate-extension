@@ -49,6 +49,10 @@ const OPTIONS_I18N = {
     defaultSourceLanguage: '默认源语言',
     defaultSourceLanguageHint: '推荐使用自动检测。',
     defaultTargetLanguage: '默认目标语言',
+    translationStyle: '译文风格',
+    styleHenan: '河南口语',
+    styleNatural: '自然地道',
+    styleFormal: '严谨书面',
     defaultTargetLanguageHint: '与扩展弹窗使用相同的语言列表。',
     selectionTranslation: '划词翻译',
     commentTranslation: 'X 帖子与评论翻译按钮',
@@ -56,7 +60,9 @@ const OPTIONS_I18N = {
     pageTranslation: '整页翻译',
     pageTranslationHint: '开启后会自动翻译外语网页，并在滚动时继续调用模型；关闭后保留划词和 X 翻译按钮。',
     translationCacheTitle: '译文缓存',
-    translationCacheHint: '在本机保存最多 300 条成功结果，7 天内可复用。相同模型、语言和内容再次翻译时可直接读取；更改模型或服务配置后重新翻译。',
+    translationCacheHint: '在本机保存最多 2500 条成功结果，7 天内可在整页、划词和 X 翻译之间复用。',
+    glossaryTitle: '术语表 / 保留词',
+    glossaryHint: '每行一条。用「原文=译文」指定译法。只写「原文」或「原文=」会保留原文。以 # 开头的行是注释。',
     clearTranslationCache: '清除保存的译文',
     translationCacheCleared: '已清除保存的译文，网页当前显示的译文不受影响。',
     translationCacheClearFailed: '清除失败：{error}',
@@ -209,6 +215,10 @@ const OPTIONS_I18N = {
     defaultSourceLanguage: 'Default source language',
     defaultSourceLanguageHint: 'Automatic detection is recommended.',
     defaultTargetLanguage: 'Default target language',
+    translationStyle: 'Translation style',
+    styleHenan: 'Colloquial Henan Chinese',
+    styleNatural: 'Natural',
+    styleFormal: 'Formal',
     defaultTargetLanguageHint: 'Uses the same language list as the extension popup.',
     selectionTranslation: 'Selection translation',
     commentTranslation: 'Translation buttons on X',
@@ -216,7 +226,9 @@ const OPTIONS_I18N = {
     pageTranslation: 'Page translation',
     pageTranslationHint: 'Automatically translate foreign-language pages and make further model requests as you scroll. Turning it off keeps selection translation and X buttons available.',
     translationCacheTitle: 'Translation cache',
-    translationCacheHint: 'Keep up to 300 successful results on this device for reuse within 7 days. Matching model, language, and content can reuse a result; changing the model or provider configuration triggers a new translation.',
+    translationCacheHint: 'Keep up to 2,500 results on this device for reuse across page, selection, and X translations within 7 days.',
+    glossaryTitle: 'Glossary / Keep as written',
+    glossaryHint: 'Enter one term per line. Use source=translation to set a translation. Use source or source= to keep the source as written. Start a line with # to add a comment.',
     clearTranslationCache: 'Clear saved translations',
     translationCacheCleared: 'Saved translations cleared. Translations already displayed on web pages are unchanged.',
     translationCacheClearFailed: 'Could not clear translations: {error}',
@@ -899,6 +911,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     populateLanguageSelect(document.getElementById('defaultSourceLang'), true, settings.sourceLang || 'auto');
     populateLanguageSelect(document.getElementById('defaultTargetLang'), false, settings.targetLang || 'zh-CN');
+    document.getElementById('translationStyle').value = settings.translationStyle || 'henan';
+    document.getElementById('translationGlossary').value = settings.glossary || '';
     document.getElementById('selectionTranslationEnabled').checked =
       settings.selectionTranslationEnabled !== false;
     document.getElementById('commentTranslationEnabled').checked =
@@ -971,6 +985,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       engine: document.getElementById('defaultEngine').value,
       sourceLang: document.getElementById('defaultSourceLang').value,
       targetLang: document.getElementById('defaultTargetLang').value,
+      translationStyle: document.getElementById('translationStyle').value,
+      glossary: document.getElementById('translationGlossary').value,
       selectionTranslationEnabled: document.getElementById('selectionTranslationEnabled').checked,
       commentTranslationEnabled: document.getElementById('commentTranslationEnabled').checked,
       pageTranslationEnabled: document.getElementById('pageTranslationEnabled').checked,
@@ -1050,6 +1066,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
+  const glossaryField = document.getElementById('translationGlossary');
+  glossaryField.addEventListener('input', () => markPreferencesDirty());
   const colorPicker = document.getElementById('translationColor');
   const colorText = document.getElementById('translationColorText');
   colorPicker.addEventListener('input', () => {
@@ -1093,6 +1111,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       : (engines[0]?.id || '');
     populateLanguageSelect(document.getElementById('defaultSourceLang'), true, 'auto');
     populateLanguageSelect(document.getElementById('defaultTargetLang'), false, 'zh-CN');
+    document.getElementById('translationStyle').value = 'henan';
+    glossaryField.value = '';
     document.getElementById('selectionTranslationEnabled').checked = true;
     document.getElementById('commentTranslationEnabled').checked = true;
     document.getElementById('pageTranslationEnabled').checked = true;
@@ -1129,8 +1149,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         throw new Error(response?.error || t('unknownError'));
       }
       settings = response.settings || { ...settings, ...values };
-      savedPreferencesSnapshot = serializePreferences();
-      setPreferencesStatus('success', 'saved');
+      savedPreferencesSnapshot = JSON.stringify(values);
+      if (serializePreferences() === savedPreferencesSnapshot) {
+        setPreferencesStatus('success', 'saved');
+      } else {
+        markPreferencesDirty();
+      }
     } catch (error) {
       setPreferencesStatus('error', 'saveSettingsFailed', { error: error.message });
       saveButton.disabled = false;
