@@ -8,12 +8,15 @@ import {
   AUTH_TYPES,
   PROTOCOLS,
   TRANSLATION_PROMPT_VERSION,
+  TRANSLATION_STYLES,
   getAllTranslators,
+  matchGlossary,
   normalizeProvider,
+  parseGlossary,
   translateText,
   translateBatch
 } from '../lib/translators.js';
-import { withTranslationCache, clearTranslationCache } from '../lib/translation-cache.js';
+import { withTranslationCache, withTranslationBatchCache, clearTranslationCache } from '../lib/translation-cache.js';
 import {
   CODEX_LOCAL_ID,
   CODEX_TIMEOUT_MS,
@@ -26,12 +29,16 @@ const ACTION_POPUP = 'popup/popup.html';
 const CUSTOM_PROVIDERS_KEY = 'customProviders';
 const PROVIDER_SECRETS_KEY = 'providerSecrets';
 const CODEX_MODELS_KEY = 'codexNativeModels';
+const GLOSSARY_KEY = 'translationGlossary';
+const MAX_DISABLED_HOSTS = 100;
+const MAX_DISABLED_HOST_BYTES = 2048;
 const actionStates = new Map();
 const actionAnimations = new Map();
 const actionStatusUpdates = new Map();
 const activeTranslationRequests = new Map();
 let migrationPromise = null;
 let migrationCompleted = false;
+let settingsWriteQueue = Promise.resolve();
 const TRANSLATING_BADGE_FRAMES = [
   { text: '翻', color: '#2563eb' },
   { text: '译', color: '#0f766e' },
@@ -84,9 +91,11 @@ const DEFAULT_SETTINGS = {
   engine: 'deepseek',
   targetLang: 'zh-CN',
   sourceLang: 'auto',
+  translationStyle: 'henan',
   mode: 'immersion', // 'bilingual' | 'immersion'
   enabled: true,
   pageTranslationEnabled: true,
+  disabledHosts: [],
   selectionTranslationEnabled: true,
   commentTranslationEnabled: true,
   uiLanguage: 'zh-CN', // 'zh-CN' | 'en'
@@ -127,23 +136,50 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true; // 保持消息通道开放以进行异步响应
 });
 
+chrome.runtime.onConnect.addListener(port => {
+  if (port.name !== 'translation-stream') return;
+  const controller = new AbortController();
+  port.onDisconnect.addListener(() => controller.abort());
+  const send = message => {
+    if (controller.signal.aborted) return;
+    try {
+      port.postMessage(message);
+    } catch {
+      controller.abort();
+    }
+  };
+
+  function translate(message) {
+    port.onMessage.removeListener(translate);
+    handleTranslate(message, controller.signal, text => send({ type: 'partial', text })).then(
+      result => send({ type: 'complete', ...result }),
+      error => send({ type: 'error', error: error.message, code: error.code })
+    );
+  }
+  port.onMessage.addListener(translate);
+});
+
 async function handleMessage(message, sender) {
   switch (message.type) {
     case 'translate':
       return await withTranslationRequest(message, sender, signal => handleTranslate(message, signal));
     case 'translateBatch':
-      return await withTranslationRequest(message, sender, signal => handleTranslateBatch(message, signal));
+      return await withTranslationRequest(message, sender, signal => handleTranslateBatch(message, signal, sender));
     case 'cancelTranslation': {
       const key = getTranslationRequestKey(message, sender);
       activeTranslationRequests.get(key)?.abort();
       return { success: true };
     }
     case 'getSettings':
-      return await getSettings();
+      return await getSettings(message.includeGlossary !== false);
     case 'clearTranslationCache':
-      return await clearTranslationCache();
+      await clearTranslationCache();
+      await invalidateSelectionCaches();
+      return { success: true };
     case 'saveSettings':
       return await saveSettings(message.settings);
+    case 'setDisabledHost':
+      return await saveSettings({}, message);
     case 'saveApiKey':
       return await saveApiKey(message.engineId, message.apiKey);
     case 'deleteApiKey':
@@ -372,15 +408,6 @@ async function withTranslationActivity(operation) {
   }
 }
 
-function getTranslationCacheContext(provider, model, target, source, apiKey, input, reasoningEffort) {
-  // 整体哈希后才保存；更换服务地址、密钥、模型或翻译规则会使用独立缓存。
-  return [
-    TRANSLATION_PROMPT_VERSION, provider.id, provider.protocol, provider.endpoint,
-    provider.authType, apiKey, model, target, source, input,
-    ...(provider.id === CODEX_LOCAL_ID ? [reasoningEffort] : [])
-  ];
-}
-
 function getTranslationModelOptions(provider, model, settings) {
   if (provider.id !== CODEX_LOCAL_ID) return { model };
   return {
@@ -390,63 +417,131 @@ function getTranslationModelOptions(provider, model, settings) {
   };
 }
 
-async function handleTranslate({ text, engineId, targetLang, sourceLang, selection, bypassCache }, signal) {
-  const settings = await getInternalSettings();
+async function getTranslationConfig({ engineId, targetLang, sourceLang, translationContext }, settings) {
   const engine = engineId || settings.engine;
   const target = targetLang || settings.targetLang;
   const source = sourceLang || settings.sourceLang;
-  const provider = await getProviderById(engine);
-  const secrets = await getProviderSecrets();
-  const apiKey = engine === CODEX_LOCAL_ID ? '' : secrets[engine] || '';
-  if (!provider) {
-    throw new Error(`未找到翻译服务: ${engine}`);
-  }
+  const [provider, secrets, glossaryText] = await Promise.all([getProviderById(engine), getProviderSecrets(), getGlossary()]);
+  if (!provider) throw new Error(`未找到翻译服务: ${engine}`);
 
+  const apiKey = engine === CODEX_LOCAL_ID ? '' : secrets[engine] || '';
   const configuredModel = settings.modelSelections?.[engine] || provider.defaultModel;
-  const { model, reasoningEffort, timeoutMs = selection === true ? 25000 : 60000 } =
-    getTranslationModelOptions(provider, configuredModel, settings);
+  const { model, ...modelOptions } = getTranslationModelOptions(provider, configuredModel, settings);
+  const translationStyle = settings.translationStyle;
+  const context = translationContext === 'ui' ? 'ui' : 'body';
+  // 持久化前只保留哈希，更换服务、密钥、模型或提示词时重新查找。
+  const cachePrefix = [
+    TRANSLATION_PROMPT_VERSION, provider.id, provider.protocol, provider.endpoint,
+    provider.authType, apiKey, model, target, source, translationStyle, context,
+    modelOptions.reasoningEffort || ''
+  ];
+  const glossary = parseGlossary(glossaryText);
+  return {
+    args: [provider, target, source, apiKey, model],
+    modelOptions: { ...modelOptions, translationStyle, translationContext: context },
+    getTextOptions(text) {
+      const glossaryMatches = matchGlossary(text, glossary);
+      const context = [...cachePrefix, text];
+      if (glossaryMatches.length) context.push(glossaryMatches);
+      return { context, glossaryMatches };
+    }
+  };
+}
+
+async function handleTranslate(message, signal, onUpdate) {
+  const { text, selection, bypassCache } = message;
+  const settings = await getInternalSettings();
+  const { args, modelOptions, getTextOptions } = await getTranslationConfig(message, settings);
+  const { context, glossaryMatches } = getTextOptions(text);
+  const waitMs = selection === true && !modelOptions.timeoutMs ? 25000 : undefined;
   const result = await withTranslationCache({
-    context: getTranslationCacheContext(provider, model, target, source, apiKey, { text }, reasoningEffort),
+    context,
     signal,
-    timeoutMs,
-    bypassCache: bypassCache === true
-  }, sharedSignal => withTranslationActivity(() =>
-    translateText(text, provider, target, source, apiKey, model, { signal: sharedSignal, timeoutMs, reasoningEffort })
+    onUpdate,
+    waitMs,
+    bypassCache: bypassCache === true,
+    refreshCache: selection === true && bypassCache === true
+  }, (sharedSignal, publish) => withTranslationActivity(() =>
+    translateText(text, ...args, {
+      ...modelOptions,
+      glossaryMatches,
+      signal: sharedSignal,
+      onUpdate: publish
+    })
   ));
   return { translation: result };
 }
 
-async function handleTranslateBatch({ texts, engineId, targetLang, sourceLang, bypassCache }, signal) {
+async function handleTranslateBatch(message, signal, sender) {
+  const { texts, bypassCache } = message;
   const settings = await getInternalSettings();
   if (settings.pageTranslationEnabled === false) {
     throw new AppError('PAGE_TRANSLATION_DISABLED', '整页翻译已关闭，请先打开整页翻译开关');
   }
-  const engine = engineId || settings.engine;
-  const target = targetLang || settings.targetLang;
-  const source = sourceLang || settings.sourceLang;
-  const provider = await getProviderById(engine);
-  const secrets = await getProviderSecrets();
-  const apiKey = engine === CODEX_LOCAL_ID ? '' : secrets[engine] || '';
-  if (!provider) {
-    throw new Error(`未找到翻译服务: ${engine}`);
-  }
-
-  const configuredModel = settings.modelSelections?.[engine] || provider.defaultModel;
-  const { model, reasoningEffort, timeoutMs } = getTranslationModelOptions(provider, configuredModel, settings);
-  const results = await withTranslationCache({
-    context: getTranslationCacheContext(provider, model, target, source, apiKey, { texts }, reasoningEffort),
+  const { args, modelOptions, getTextOptions } = await getTranslationConfig(message, settings);
+  const rows = texts.map(getTextOptions);
+  let rateLimited = false;
+  const results = await withTranslationBatchCache({
+    contexts: rows.map(row => row.context),
     signal,
-    timeoutMs,
     bypassCache: bypassCache === true
-  }, sharedSignal => withTranslationActivity(() =>
-    translateBatch(texts, provider, target, source, apiKey, model, { signal: sharedSignal, timeoutMs, reasoningEffort })
+  }, (indices, sharedSignal) => withTranslationActivity(() =>
+    translateBatch(indices.map(index => texts[index]), ...args, {
+      ...modelOptions,
+      glossaryMatches: indices.map(index => rows[index].glossaryMatches),
+      signal: sharedSignal,
+      onRateLimit: () => {
+        if (rateLimited) return;
+        rateLimited = true;
+        if (sender.tab?.id !== undefined && Number.isSafeInteger(message.runId)) {
+          chrome.tabs.sendMessage(sender.tab.id, { type: 'translationRateLimited', runId: message.runId }, {
+            documentId: sender.documentId
+          }).catch(() => {});
+        }
+      }
+    })
   ));
-  return { translations: results };
+  return { translations: results, rateLimited };
 }
 
 // ============ 设置管理 ============
 
-async function getSettings() {
+async function getGlossary() {
+  const data = await chrome.storage.local.get(GLOSSARY_KEY);
+  return typeof data[GLOSSARY_KEY] === 'string' ? data[GLOSSARY_KEY] : '';
+}
+
+async function invalidateSelectionCaches() {
+  const tabs = await chrome.tabs.query({});
+  await Promise.allSettled(tabs.filter(tab => tab.id !== undefined).map(tab =>
+    chrome.tabs.sendMessage(tab.id, { type: 'invalidateSelectionCache' })
+  ));
+}
+
+function normalizeHostname(value) {
+  if (typeof value !== 'string') return '';
+  const input = value.trim().toLowerCase();
+  if (!input || /[\s/\\?#@]/.test(input) || (input.includes(':') && !input.endsWith(']'))) return '';
+  try {
+    return new URL(`http://${input}`).hostname.replace(/\.$/, '');
+  } catch {
+    return '';
+  }
+}
+
+function normalizeDisabledHosts(hosts) {
+  if (!Array.isArray(hosts)) return [];
+  const result = [];
+  let bytes = 2;
+  for (const host of new Set(hosts.map(normalizeHostname).filter(Boolean))) {
+    bytes += host.length + 3;
+    if (result.length >= MAX_DISABLED_HOSTS || bytes > MAX_DISABLED_HOST_BYTES) break;
+    result.push(host);
+  }
+  return result;
+}
+
+async function getSettings(includeGlossary = true) {
   const settings = await getInternalSettings();
   const providers = await getAllEngines();
   const secrets = await getProviderSecrets();
@@ -461,6 +556,7 @@ async function getSettings() {
     : { ...settings, engine: DEFAULT_SETTINGS.engine };
   return {
     ...effectiveSettings,
+    ...(includeGlossary ? { glossary: await getGlossary() } : {}),
     configuredProviderIds,
     activeProviderConfigured: configuredProviderIds.includes(effectiveSettings.engine)
   };
@@ -481,11 +577,20 @@ async function getInternalSettings() {
   return {
     ...DEFAULT_SETTINGS,
     ...storedSettings,
+    disabledHosts: normalizeDisabledHosts(storedSettings.disabledHosts),
+    translationStyle: TRANSLATION_STYLES.has(storedSettings.translationStyle)
+      ? storedSettings.translationStyle : DEFAULT_SETTINGS.translationStyle,
     modelSelections
   };
 }
 
-async function saveSettings(newSettings = {}) {
+function saveSettings(newSettings, hostChange) {
+  const write = settingsWriteQueue.then(() => applySettings(newSettings, hostChange));
+  settingsWriteQueue = write.catch(() => {});
+  return write;
+}
+
+async function applySettings(newSettings = {}, hostChange) {
   if (newSettings.apiKeys && typeof newSettings.apiKeys === 'object') {
     for (const [engineId, apiKey] of Object.entries(newSettings.apiKeys)) {
       if (apiKey) await saveApiKey(engineId, apiKey, false);
@@ -496,7 +601,7 @@ async function saveSettings(newSettings = {}) {
   const allowedKeys = [
     'engine', 'targetLang', 'sourceLang', 'mode', 'enabled',
     'pageTranslationEnabled', 'selectionTranslationEnabled', 'commentTranslationEnabled', 'uiLanguage', 'modelSelections',
-    'bilingualStyle', 'fontSize', 'translationColor', 'codexReasoningEffort'
+    'bilingualStyle', 'fontSize', 'translationColor', 'codexReasoningEffort', 'translationStyle'
   ];
   const safeSettings = {};
   for (const key of allowedKeys) {
@@ -528,7 +633,23 @@ async function saveSettings(newSettings = {}) {
     return { success: false, error: '划词翻译开关值无效' };
   }
 
+  if (safeSettings.translationStyle !== undefined && !TRANSLATION_STYLES.has(safeSettings.translationStyle)) {
+    return { success: false, error: '不支持的译文风格' };
+  }
   const merged = { ...current, ...safeSettings };
+  if (newSettings.disabledHosts !== undefined) {
+    merged.disabledHosts = normalizeDisabledHosts(newSettings.disabledHosts);
+  }
+  if (hostChange) {
+    const hostname = normalizeHostname(hostChange.hostname);
+    if (!hostname) return { success: false, error: '网站域名无效' };
+    const hosts = current.disabledHosts.filter(host => host !== hostname);
+    if (hostChange.disabled) hosts.push(hostname);
+    merged.disabledHosts = normalizeDisabledHosts(hosts);
+    if (merged.disabledHosts.length !== hosts.length) {
+      return { success: false, code: 'DISABLED_HOSTS_LIMIT', error: '网站列表已满' };
+    }
+  }
   if (safeSettings.pageTranslationEnabled === true && current.pageTranslationEnabled === false) {
     merged.enabled = true;
   }
@@ -536,7 +657,11 @@ async function saveSettings(newSettings = {}) {
     merged.modelSelections = { ...current.modelSelections, ...newSettings.modelSelections };
   }
   await chrome.storage.sync.set({ settings: merged });
-  return { success: true, settings: await getSettings() };
+  if (typeof newSettings.glossary === 'string' && newSettings.glossary !== await getGlossary()) {
+    await chrome.storage.local.set({ [GLOSSARY_KEY]: newSettings.glossary });
+    await invalidateSelectionCaches();
+  }
+  return { success: true, settings: await getSettings(!hostChange) };
 }
 
 async function saveApiKey(engineId, apiKey, includeSettings = true) {
