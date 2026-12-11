@@ -1,0 +1,306 @@
+html {
+  --xt-surface: #ffffff;
+  --xt-glass: rgba(255, 255, 255, 0.84);
+  --xt-nav-icon: #0f1419;
+  touch-action: manipulation;
+  scrollbar-width: none;
+}
+
+html[data-xt-theme="dark"] {
+  --xt-nav-icon: #e7e9ea;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+img,
+button,
+nav {
+  -webkit-touch-callout: none;
+}
+
+::-webkit-scrollbar {
+  display: none;
+}
+
+/* 底部导航栏：紧凑高度 + 贴底毛玻璃铺满底部安全区 + 去掉顶部分割线 */
+[data-xt-bottom-bar],
+[data-testid="BottomBar"] {
+  bottom: 0 !important;
+  background-color: var(--xt-glass, rgba(255, 255, 255, 0.84)) !important;
+  backdrop-filter: blur(18px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+  padding-top: 2px !important;
+  padding-bottom: max(10px, calc(env(safe-area-inset-bottom) - 12px)) !important;
+  min-height: 0 !important;
+  height: auto !important;
+  box-sizing: border-box !important;
+  border-top: 0 !important;
+  border-top-width: 0 !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+}
+
+[data-xt-bottom-bar] > div,
+[data-testid="BottomBar"] > div,
+[data-xt-bottom-bar] nav,
+[data-testid="BottomBar"] nav {
+  background-color: transparent !important;
+  border-top: 0 !important;
+  border-top-width: 0 !important;
+  box-shadow: none !important;
+  min-height: 44px !important;
+}
+
+/* 嵌入底部导航栏的翻译设置按钮，与原生图标统一尺寸和风格 */
+.xt-nav-btn {
+  all: unset;
+  flex: 1 1 0%;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  color: var(--xt-nav-icon);
+  cursor: pointer;
+  box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.xt-nav-btn:active {
+  opacity: 0.55;
+}
+
+.xt-nav-btn .xt-nav-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+}
+
+.xt-nav-btn svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+.xt-nav-btn .xt-nav-dot {
+  position: absolute;
+  top: -1px;
+  right: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #1d9bf0;
+  box-shadow: 0 0 0 1.5px var(--xt-surface, #ffffff);
+  display: none;
+}
+
+.xt-nav-btn[data-xt-auto="true"] .xt-nav-dot {
+  display: block;
+}
+
+/* 移入头像侧栏菜单的「通知」与「私信」入口，对齐 X 侧栏原菜单样式 */
+.xt-drawer-item {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  padding: 14px 16px;
+  box-sizing: border-box;
+  color: var(--xt-nav-icon);
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 24px;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.xt-drawer-item:active {
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.xt-drawer-item svg {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: block;
+}
+
+html[data-xt-hide-prompts] [data-xt-prompt],
+html[data-xt-hide-ads] [data-xt-ad],
+html[data-xt-hide-for-you] [data-xt-for-you],
+[data-testid="BottomBar"] a[href="/notifications"],
+[data-testid="BottomBar"] a[href="/messages"],
+[data-testid="BottomBar"] a[href="/i/chat"],
+[data-testid="BottomBar"] a[data-testid="AppTabBar_Notifications_Link"],
+[data-testid="BottomBar"] a[data-testid="AppTabBar_DirectMessage_Link"],
+nav[role="navigation"] a[data-testid="AppTabBar_Notifications_Link"],
+nav[role="navigation"] a[data-testid="AppTabBar_DirectMessage_Link"],
+[data-xt-nav-moved],
+[data-xt-drawer-moved],
+[data-xt-replaced],
+[data-xt-ui] [hidden] {
+  display: none !important;
+}
+
+/* 与浏览器插件 content.css 保持一致的推文翻译按钮与译文样式 */
+.xt-content {
+  --xt-accent: #1d9bf0;
+  --xt-result-bg: rgba(29, 155, 240, 0.07);
+  --xt-error: #ef4444;
+  color: inherit;
+  display: block;
+  margin: 6px 0;
+  max-width: 100%;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: start;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html[data-xt-theme="dark"] .xt-content {
+  --xt-result-bg: rgba(29, 155, 240, 0.14);
+  --xt-error: #f87171;
+}
+
+.xt-output {
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  border-inline-start: 2px solid var(--xt-accent);
+  border-radius: 0 6px 6px 0;
+  background: var(--xt-result-bg);
+  color: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  -webkit-user-select: text;
+  user-select: text;
+  animation: xt-fade-in 0.18s ease-out;
+}
+
+.xt-output.xt-immersion {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.xt-output a {
+  color: var(--xt-accent);
+  text-decoration: none;
+}
+
+.xt-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xt-button {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 6px;
+  margin-inline-start: -6px;
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: var(--xt-accent);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.xt-content.xt-loading .xt-button::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(29, 155, 240, 0.25);
+  border-top-color: var(--xt-accent);
+  border-radius: 50%;
+  animation: xt-spin 0.8s linear infinite;
+}
+
+.xt-button:focus-visible {
+  outline: 2px solid var(--xt-accent);
+  outline-offset: 2px;
+}
+
+.xt-button:active {
+  background: rgba(29, 155, 240, 0.12);
+}
+
+.xt-status {
+  color: var(--xt-error);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@keyframes xt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes xt-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes xt-content-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes xt-page-enter {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 新推文卡片与图片加载出来时极轻淡入（不动 transform，避免影响 X 虚拟列表定位） */
+[data-testid="cellInnerDiv"] article {
+  animation: xt-content-in 0.18s ease-out;
+}
+
+article [data-testid="tweetPhoto"] img,
+article [data-testid="card.layoutLarge.media"] img {
+  animation: xt-content-in 0.24s ease-out;
+}
+
+/* 切换页面（进推文详情、个人主页、切 Tab）时主内容区柔和过渡 */
+[data-testid="primaryColumn"].xt-page-enter {
+  animation: xt-page-enter 0.2s ease-out;
+}

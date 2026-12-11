@@ -1,0 +1,286 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B109314F0000000000000013 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = B109314F0000000000000012 /* App.swift */; };
+		B109314F0000000000000015 /* BrowserScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B109314F0000000000000014 /* BrowserScreen.swift */; };
+		B109314F0000000000000017 /* ControlPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B109314F0000000000000016 /* ControlPanel.swift */; };
+		B109314F0000000000000019 /* APISettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B109314F0000000000000018 /* APISettings.swift */; };
+		B109314F000000000000001B /* Browser.swift in Sources */ = {isa = PBXBuildFile; fileRef = B109314F000000000000001A /* Browser.swift */; };
+		B109314F000000000000001D /* Preferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = B109314F000000000000001C /* Preferences.swift */; };
+		B109314F000000000000001F /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = B109314F000000000000001E /* Keychain.swift */; };
+		B109314F0000000000000021 /* TranslationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B109314F0000000000000020 /* TranslationService.swift */; };
+		B109314F0000000000000023 /* TranslationCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B109314F0000000000000022 /* TranslationCache.swift */; };
+		B109314F000000000000002B /* BackupManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B109314F000000000000002A /* BackupManager.swift */; };
+		B109314F0000000000000025 /* xtranslate.js in Resources */ = {isa = PBXBuildFile; fileRef = B109314F0000000000000024 /* xtranslate.js */; };
+		B109314F0000000000000027 /* xtranslate.css in Resources */ = {isa = PBXBuildFile; fileRef = B109314F0000000000000026 /* xtranslate.css */; };
+		B109314F0000000000000029 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B109314F0000000000000028 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B109314F000000000000000A /* XTranslate.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = XTranslate.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B109314F000000000000000B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B109314F0000000000000012 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		B109314F0000000000000014 /* BrowserScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserScreen.swift; sourceTree = "<group>"; };
+		B109314F0000000000000016 /* ControlPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlPanel.swift; sourceTree = "<group>"; };
+		B109314F0000000000000018 /* APISettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APISettings.swift; sourceTree = "<group>"; };
+		B109314F000000000000001A /* Browser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Browser.swift; sourceTree = "<group>"; };
+		B109314F000000000000001C /* Preferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Preferences.swift; sourceTree = "<group>"; };
+		B109314F000000000000001E /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
+		B109314F0000000000000020 /* TranslationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationService.swift; sourceTree = "<group>"; };
+		B109314F0000000000000022 /* TranslationCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranslationCache.swift; sourceTree = "<group>"; };
+		B109314F000000000000002A /* BackupManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupManager.swift; sourceTree = "<group>"; };
+		B109314F0000000000000024 /* xtranslate.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = xtranslate.js; sourceTree = "<group>"; };
+		B109314F0000000000000026 /* xtranslate.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = xtranslate.css; sourceTree = "<group>"; };
+		B109314F0000000000000028 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B109314F0000000000000009 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B109314F0000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				B109314F0000000000000004 /* XTranslate */,
+				B109314F0000000000000006 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B109314F0000000000000004 /* XTranslate */ = {
+			isa = PBXGroup;
+			children = (
+				B109314F0000000000000012 /* App.swift */,
+				B109314F0000000000000014 /* BrowserScreen.swift */,
+				B109314F0000000000000016 /* ControlPanel.swift */,
+				B109314F0000000000000018 /* APISettings.swift */,
+				B109314F000000000000001A /* Browser.swift */,
+				B109314F000000000000001C /* Preferences.swift */,
+				B109314F000000000000001E /* Keychain.swift */,
+				B109314F0000000000000020 /* TranslationService.swift */,
+				B109314F0000000000000022 /* TranslationCache.swift */,
+				B109314F000000000000002A /* BackupManager.swift */,
+				B109314F000000000000000B /* Info.plist */,
+				B109314F0000000000000028 /* Assets.xcassets */,
+				B109314F0000000000000005 /* Resources */,
+			);
+			path = XTranslate;
+			sourceTree = "<group>";
+		};
+		B109314F0000000000000005 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				B109314F0000000000000024 /* xtranslate.js */,
+				B109314F0000000000000026 /* xtranslate.css */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		B109314F0000000000000006 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B109314F000000000000000A /* XTranslate.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B109314F0000000000000002 /* XTranslate */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B109314F000000000000000D /* Build configuration list for PBXNativeTarget "XTranslate" */;
+			buildPhases = (
+				B109314F0000000000000007 /* Sources */,
+				B109314F0000000000000009 /* Frameworks */,
+				B109314F0000000000000008 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = XTranslate;
+			productName = XTranslate;
+			productReference = B109314F000000000000000A /* XTranslate.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B109314F0000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					B109314F0000000000000002 = {
+						CreatedOnToolsVersion = 27.2;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = B109314F000000000000000C /* Build configuration list for PBXProject "XTranslate" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				Base,
+			);
+			mainGroup = B109314F0000000000000003;
+			productRefGroup = B109314F0000000000000006 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B109314F0000000000000002 /* XTranslate */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B109314F0000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B109314F0000000000000025 /* xtranslate.js in Resources */,
+				B109314F0000000000000027 /* xtranslate.css in Resources */,
+				B109314F0000000000000029 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B109314F0000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B109314F0000000000000013 /* App.swift in Sources */,
+				B109314F0000000000000015 /* BrowserScreen.swift in Sources */,
+				B109314F0000000000000017 /* ControlPanel.swift in Sources */,
+				B109314F0000000000000019 /* APISettings.swift in Sources */,
+				B109314F000000000000001B /* Browser.swift in Sources */,
+				B109314F000000000000001D /* Preferences.swift in Sources */,
+				B109314F000000000000001F /* Keychain.swift in Sources */,
+				B109314F0000000000000021 /* TranslationService.swift in Sources */,
+				B109314F0000000000000023 /* TranslationCache.swift in Sources */,
+				B109314F000000000000002B /* BackupManager.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		B109314F000000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		B109314F000000000000000F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B109314F0000000000000010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 3973R363C4;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = XTranslate/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LM_SKIP_METADATA_EXTRACTION = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xtranslate.iosclient;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B109314F0000000000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 3973R363C4;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = XTranslate/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				LM_SKIP_METADATA_EXTRACTION = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xtranslate.iosclient;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B109314F000000000000000C /* Build configuration list for PBXProject "XTranslate" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B109314F000000000000000E /* Debug */,
+				B109314F000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B109314F000000000000000D /* Build configuration list for PBXNativeTarget "XTranslate" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B109314F0000000000000010 /* Debug */,
+				B109314F0000000000000011 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B109314F0000000000000001 /* Project object */;
+}
