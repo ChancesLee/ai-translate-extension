@@ -1100,8 +1100,8 @@
     if (state.pageTranslationEnabled === enabled) return;
     state.pageTranslationEnabled = enabled;
     if (!enabled) {
-      // 停止请求、移除滚动 / DOM 监听并恢复原文；划词翻译设置保持独立。
-      restorePage(false);
+      // 停止请求并移除滚动 / DOM 监听，保留当前已翻译内容；划词翻译设置保持独立。
+      stopTranslation(false);
       return;
     }
     state.enabled = true;
